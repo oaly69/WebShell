@@ -26,6 +26,7 @@ export const hosts = sqliteTable('hosts', {
   encrypted_cred: text('encrypted_cred').notNull(), // E2EE AES-256-GCM ciphertext
   jump_host_id: text('jump_host_id'),
   keepalive_interval: integer('keepalive_interval').default(30),
+  host_key: text('host_key'), // pinned SSH host key fingerprint, "SHA256:..."
   sort_order: integer('sort_order').notNull().default(0),
   updated_at: integer('updated_at').notNull(),
 });

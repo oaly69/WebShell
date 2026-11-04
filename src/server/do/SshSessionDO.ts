@@ -120,6 +120,10 @@ export class SshSessionDO extends DurableObject {
           cfAccessClientSecret: msg.cfAccessClientSecret,
           cols: msg.cols || 80,
           rows: msg.rows || 24,
+          expectedHostKey: msg.hostKey,
+          onHostKeyProblem: (err) => {
+            this.sendControl({ type: 'host_key', kind: err.kind, fingerprint: err.fingerprint, algorithm: err.algorithm, expected: err.expected });
+          },
           onShellData: (data) => {
             this.sendPty(data);
           },

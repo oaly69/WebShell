@@ -68,7 +68,7 @@ authRouter.post('/init-admin', async (c) => {
     console.error('Failed to claim legacy records on init-admin:', e);
   }
 
-  const token = await createAuthToken({
+  const token = await createAuthToken(c.env, {
     id: userId,
     username: body.username.trim().toLowerCase(),
     role: 'admin',
@@ -130,7 +130,7 @@ authRouter.post('/login', async (c) => {
     }
   }
 
-  const token = await createAuthToken({
+  const token = await createAuthToken(c.env, {
     id: user.id,
     username: user.username,
     role: user.role as 'admin' | 'user',
@@ -160,7 +160,7 @@ authRouter.get('/me', async (c) => {
   }
 
   const token = authHeader.substring(7);
-  const payload = await verifyAuthToken(token);
+  const payload = await verifyAuthToken(token, c.env);
   if (!payload) {
     return c.json({ error: 'Invalid or expired token' }, 401);
   }
@@ -206,7 +206,7 @@ authRouter.put('/vault', async (c) => {
   }
 
   const token = authHeader.substring(7);
-  const payload = await verifyAuthToken(token);
+  const payload = await verifyAuthToken(token, c.env);
   if (!payload) {
     return c.json({ error: 'Invalid or expired token' }, 401);
   }

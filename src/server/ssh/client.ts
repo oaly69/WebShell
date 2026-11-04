@@ -1,3 +1,4 @@
+import { checkHostKey, HostKeyError } from './hostkey';
 import { connect } from 'cloudflare:sockets';
 import { SSH_MSG, SSH_DISCONNECT_REASON } from './constants';
 import { SshPacketReader, SshPacketWriter } from './buffer';
@@ -22,6 +23,11 @@ export interface SshConnectOptions {
   cfAccessClientSecret?: string;
   cols?: number;
   rows?: number;
+  // expectedHostKey is the pinned fingerprint ("SHA256:..."); the
+  // connection stops before authenticating unless the server proves it
+  // holds that key (hostkey.ts).
+  expectedHostKey?: string;
+  onHostKeyProblem?: (err: HostKeyError) => void;
   onShellData: (data: Uint8Array) => void;
   onExecData?: (data: Uint8Array) => void;
   onSftpData?: (data: Uint8Array) => void;
@@ -762,7 +768,7 @@ export class SshClient {
     reader.readByte(); // 31 (KEX_ECDH_REPLY)
     const hostKeyBytes = reader.readStringBytes();
     const serverPublicBytes = reader.readStringBytes();
-    const _signatureBytes = reader.readStringBytes();
+    const signatureBytes = reader.readStringBytes();
 
     if (!this.clientEcdhPair) throw new Error('Missing client ECDH key');
 
@@ -784,6 +790,13 @@ export class SshClient {
     hWriter.writeMpint(this.sharedSecretK);
 
     this.exchangeHashH = await sha256(hWriter.toUint8Array());
+    // Before anything else is sent: an impostor must not get the password.
+    try {
+      await checkHostKey(hostKeyBytes, signatureBytes, this.exchangeHashH, this.options.expectedHostKey);
+    } catch (err) {
+      if (err instanceof HostKeyError) this.options.onHostKeyProblem?.(err);
+      throw err;
+    }
     if (!this.sessionId) {
       this.sessionId = this.exchangeHashH;
     }

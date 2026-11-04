@@ -32,7 +32,7 @@ app.get('/ws/ssh', async (c) => {
     return new Response('Unauthorized: Missing auth token', { status: 401 });
   }
 
-  const payload = await verifyAuthToken(token);
+  const payload = await verifyAuthToken(token, c.env);
   if (!payload) {
     return new Response('Unauthorized: Invalid or expired token', { status: 401 });
   }

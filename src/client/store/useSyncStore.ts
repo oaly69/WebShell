@@ -37,6 +37,7 @@ interface SyncStoreState {
     }
   ) => Promise<void>;
   deleteHost: (id: string) => Promise<void>;
+  trustHostKey: (id: string, fingerprint: string) => Promise<void>;
   addHostGroup: (name: string) => void;
   renameHostGroup: (oldName: string, newName: string) => Promise<void>;
   deleteHostGroup: (name: string, targetGroup?: string) => Promise<void>;
@@ -100,6 +101,18 @@ export const useSyncStore = create<SyncStoreState>((set, get) => ({
       console.error('Fetch hosts failed', err);
       set({ isLoading: false });
     }
+  },
+
+  trustHostKey: async (id, fingerprint) => {
+    const { token } = useAuthStore.getState();
+    if (!token) throw new Error('请先登录账号');
+    const res = await fetch(`/api/hosts/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ host_key: fingerprint }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    set((state) => ({ hosts: state.hosts.map((h) => (h.id === id ? { ...h, host_key: fingerprint } : h)) }));
   },
 
   saveHost: async (hostData) => {

@@ -14,7 +14,7 @@ hostsRouter.use('*', async (c, next) => {
     return c.json({ error: 'Unauthorized' }, 401);
   }
   const token = authHeader.substring(7);
-  const payload = await verifyAuthToken(token);
+  const payload = await verifyAuthToken(token, c.env);
   if (!payload) {
     return c.json({ error: 'Invalid or expired token' }, 401);
   }
@@ -70,6 +70,7 @@ hostsRouter.post('/', async (c) => {
       encrypted_cred: body.encrypted_cred,
       jump_host_id: body.jump_host_id || null,
       keepalive_interval: body.keepalive_interval ?? 30,
+      host_key: body.host_key || null,
       sort_order: body.sort_order ?? 0,
       updated_at: now,
     });
@@ -88,10 +89,17 @@ hostsRouter.put('/:id', async (c) => {
   try {
     const body = await c.req.json<Partial<HostRecord>>();
     const now = Date.now();
+    // Only these fields: id and user_id must not change (a host moved into
+    // another user's list could collect their password).
+    const fields = ['name', 'group_name', 'hostname', 'port', 'username', 'auth_type', 'encrypted_cred', 'jump_host_id', 'keepalive_interval', 'host_key', 'sort_order'] as const;
+    const changes: Record<string, unknown> = {};
+    for (const field of fields) {
+      if (body[field] !== undefined) changes[field] = body[field];
+    }
     await db
       .update(hosts)
       .set({
-        ...body,
+        ...changes,
         updated_at: now,
       })
       .where(

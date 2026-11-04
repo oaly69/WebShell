@@ -14,7 +14,7 @@ snippetsRouter.use('*', async (c, next) => {
     return c.json({ error: 'Unauthorized' }, 401);
   }
   const token = authHeader.substring(7);
-  const payload = await verifyAuthToken(token);
+  const payload = await verifyAuthToken(token, c.env);
   if (!payload) {
     return c.json({ error: 'Invalid or expired token' }, 401);
   }
@@ -70,10 +70,16 @@ snippetsRouter.put('/:id', async (c) => {
   const id = c.req.param('id');
   const db = getDb(c.env.DB);
   const body = await c.req.json<Partial<SnippetRecord>>();
+  // Only these fields: id and user_id must not change.
+  const changes: Record<string, unknown> = {};
+  for (const field of ['title', 'category', 'command', 'auto_enter', 'sort_order'] as const) {
+    if (body[field] !== undefined) changes[field] = body[field];
+  }
+  if (Object.keys(changes).length === 0) return c.json({ success: true });
 
   await db
     .update(snippets)
-    .set(body)
+    .set(changes)
     .where(
       user.role === 'admin'
         ? and(eq(snippets.id, id), or(eq(snippets.user_id, user.sub), eq(snippets.user_id, 'default')))

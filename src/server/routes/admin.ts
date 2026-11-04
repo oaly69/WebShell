@@ -14,7 +14,7 @@ adminRouter.use('*', async (c, next) => {
   }
 
   const token = authHeader.substring(7);
-  const payload = await verifyAuthToken(token);
+  const payload = await verifyAuthToken(token, c.env);
 
   if (!payload || payload.role !== 'admin') {
     return c.json({ error: 'Forbidden: Administrator privileges required' }, 403);

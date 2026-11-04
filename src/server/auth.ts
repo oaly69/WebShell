@@ -1,6 +1,17 @@
 import type { UserProfile } from '@shared/types';
 
-const TOKEN_SECRET = 'FINALSHELL_CF_SECRET_KEY_V1';
+// The token signing key is a Worker secret (wrangler secret put TOKEN_SECRET),
+// never in the source: anyone who knows it can sign in as any user. Without
+// a long enough one nobody can sign in at all.
+const MIN_SECRET_LENGTH = 32;
+
+function tokenSecret(env: { TOKEN_SECRET?: string }): string {
+  const secret = env.TOKEN_SECRET ?? '';
+  if (secret.length < MIN_SECRET_LENGTH) {
+    throw new Error('TOKEN_SECRET is not configured (wrangler secret put TOKEN_SECRET, at least 32 characters)');
+  }
+  return secret;
+}
 
 export type AppVariables = {
   user: { sub: string; name: string; role: 'admin' | 'user' };
@@ -51,7 +62,7 @@ export async function hashLoginPassword(password: string, salt: string): Promise
 }
 
 // Generate signed authentication token
-export async function createAuthToken(user: { id: string; username: string; role: string }): Promise<string> {
+export async function createAuthToken(env: { TOKEN_SECRET?: string }, user: { id: string; username: string; role: string }): Promise<string> {
   const payload = {
     sub: user.id,
     name: user.username,
@@ -65,7 +76,7 @@ export async function createAuthToken(user: { id: string; username: string; role
 
   const key = await crypto.subtle.importKey(
     'raw',
-    enc.encode(TOKEN_SECRET) as unknown as BufferSource,
+    enc.encode(tokenSecret(env)) as unknown as BufferSource,
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign']
@@ -78,7 +89,8 @@ export async function createAuthToken(user: { id: string; username: string; role
 }
 
 // Verify auth token and return payload
-export async function verifyAuthToken(token: string): Promise<{ sub: string; name: string; role: 'admin' | 'user' } | null> {
+export async function verifyAuthToken(token: string, env: { TOKEN_SECRET?: string }): Promise<{ sub: string; name: string; role: 'admin' | 'user' } | null> {
+  const secret = tokenSecret(env);
   try {
     const parts = token.split('.');
     if (parts.length !== 2) return null;
@@ -88,7 +100,7 @@ export async function verifyAuthToken(token: string): Promise<{ sub: string; nam
 
     const key = await crypto.subtle.importKey(
       'raw',
-      enc.encode(TOKEN_SECRET) as unknown as BufferSource,
+      enc.encode(secret) as unknown as BufferSource,
       { name: 'HMAC', hash: 'SHA-256' },
       false,
       ['verify']

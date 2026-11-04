@@ -13,7 +13,7 @@ settingsRouter.use('*', async (c, next) => {
     return c.json({ error: 'Unauthorized' }, 401);
   }
   const token = authHeader.substring(7);
-  const payload = await verifyAuthToken(token);
+  const payload = await verifyAuthToken(token, c.env);
   if (!payload) {
     return c.json({ error: 'Invalid or expired token' }, 401);
   }

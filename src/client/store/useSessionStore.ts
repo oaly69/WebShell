@@ -53,6 +53,65 @@ interface SessionStoreState {
   sftpRefresh: (sessionId: string) => void;
 }
 
+// confirmHostKey asks whether to trust the server's host key, as ssh does on
+// a first connection; the password was not sent. Trusted, the fingerprint is
+// pinned on the host and the session connects again.
+async function confirmHostKey(
+  sessionId: string,
+  host: DecryptedHost,
+  msg: Extract<ServerControlMsg, { type: 'host_key' }>,
+  get: () => SessionStoreState,
+  set: (fn: (state: SessionStoreState) => Partial<SessionStoreState>) => void
+) {
+  const target = `${host.name}（${host.username}@${host.hostname}:${host.port}）`;
+  const check = '核对方法：在这台服务器上运行 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub（或 _ecdsa_ / _rsa_），看输出的指纹是否一致。';
+  if (msg.kind === 'bad_signature') {
+    window.alert(`${target} 的主机签名校验失败，可能被冒充，已中止连接，密码没有发送。`);
+    return;
+  }
+  const question =
+    msg.kind === 'unknown'
+      ? `首次连接 ${target}
+
+主机指纹（${msg.algorithm}）：
+${msg.fingerprint}
+
+${check}
+
+确认一致后点“确定”，以后指纹变化会被拦截。密码尚未发送。`
+      : `⚠ 警告：${target} 的主机指纹变了！
+
+保存的：${msg.expected}
+现在的：${msg.fingerprint}
+
+可能有人冒充这台服务器来骗取密码，连接已中止，密码没有发送。只有你刚重装过系统或换过服务器时才是正常的。
+
+${check}
+
+确实是你自己的服务器才点“确定”信任新指纹。`;
+  if (!window.confirm(question)) {
+    set((state) => ({
+      sessions: state.sessions.map((s) =>
+        s.sessionId === sessionId ? { ...s, status: 'error', errorMessage: '未信任主机指纹，已中止连接（密码未发送）' } : s
+      ),
+    }));
+    return;
+  }
+  try {
+    const { useSyncStore } = await import('./useSyncStore');
+    await useSyncStore.getState().trustHostKey(host.id, msg.fingerprint);
+  } catch (err: any) {
+    window.alert(`保存主机指纹失败：${err?.message || err}`);
+    return;
+  }
+  set((state) => ({
+    sessions: state.sessions.map((s) =>
+      s.sessionId === sessionId ? { ...s, host: { ...s.host, host_key: msg.fingerprint } } : s
+    ),
+  }));
+  get().reconnectSession(sessionId);
+}
+
 function attachWebSocketSession(
   sessionId: string,
   host: DecryptedHost,
@@ -91,6 +150,7 @@ function attachWebSocketSession(
       connectionMode: creds?.connectionMode,
       cfAccessClientId: creds?.cfAccessClientId,
       cfAccessClientSecret: creds?.cfAccessClientSecret,
+      hostKey: host.host_key || undefined,
       cols,
       rows,
     });
@@ -139,7 +199,9 @@ function attachWebSocketSession(
           }
         }
 
-        if (msg.type === 'status') {
+        if (msg.type === 'host_key') {
+          void confirmHostKey(sessionId, host, msg, get, set);
+        } else if (msg.type === 'status') {
           set((state) => ({
             sessions: state.sessions.map((s) =>
               s.sessionId === sessionId

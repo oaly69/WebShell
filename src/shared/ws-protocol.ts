@@ -22,6 +22,9 @@ export type ClientControlMsg =
       connectionMode?: 'tcp' | 'cf_tunnel';
       cfAccessClientId?: string;
       cfAccessClientSecret?: string;
+      // The host key fingerprint pinned for this host; without it, or when
+      // the server's differs, the connection stops before authenticating.
+      hostKey?: string;
       cols?: number;
       rows?: number;
     }
@@ -98,6 +101,14 @@ export type ClientControlMsg =
 
 // Server to Client Control Messages
 export type ServerControlMsg =
+  | {
+      // The server's host key was not the pinned one (or none is pinned yet).
+      type: 'host_key';
+      kind: 'unknown' | 'mismatch' | 'bad_signature';
+      fingerprint: string;
+      algorithm: string;
+      expected?: string;
+    }
   | {
       type: 'status';
       state: 'connecting' | 'connected' | 'disconnected' | 'error';

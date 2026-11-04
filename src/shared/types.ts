@@ -43,6 +43,7 @@ export interface HostRecord {
   encrypted_cred: string; // AES-256-GCM ciphertext of JSON-stringified HostCredentials
   jump_host_id?: string | null;
   keepalive_interval?: number;
+  host_key?: string | null; // pinned SSH host key fingerprint
   sort_order: number;
   updated_at: number;
 }

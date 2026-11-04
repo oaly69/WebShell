@@ -27,6 +27,12 @@ pnpm d1:migrate:local
 ```
 
 ### 3. 本地启动开发
+
+本地用 Wrangler 运行时，先建 `.dev.vars`（已在 .gitignore 里）放登录令牌的签名密钥：
+```bash
+echo "TOKEN_SECRET=$(openssl rand -hex 32)" > .dev.vars
+```
+
 ```bash
 # 启动 Vite 前端热更新服务器
 pnpm dev
@@ -45,6 +51,18 @@ pnpm preview
 1. `CLOUDFLARE_API_TOKEN`：拥有 Workers 及 D1 编辑权限的 Cloudflare API Token。
 2. `CLOUDFLARE_ACCOUNT_ID`：你的 Cloudflare 账户 ID。
 
+**首次部署前**（以及从旧版本升级时）给 Worker 设置登录令牌的签名密钥，至少 32 个字符的随机值，只存在 Cloudflare 上，不进代码：
+```bash
+openssl rand -hex 32   # 复制输出
+pnpm wrangler secret put TOKEN_SECRET
+```
+没有设置时部署流程会直接失败；更换这个密钥会让所有已登录的设备重新登录。
+
 随后在 [wrangler.jsonc](wrangler.jsonc) 中将 `database_id` 填入你在 Cloudflare 控制台创建的 D1 数据库 UUID 即可。
 每次向 `main` 分支执行 `git push`，GitHub Actions 就会自动完成：
 `类型检查 -> 前后端全量编译 -> 远程 D1 表结构迁移 -> 全球边缘节点一键发布`。
+
+## 安全说明
+
+* **主机指纹校验**：每次 SSH 连接都会校验服务器对密钥交换的签名，并与保存的主机指纹（`SHA256:...`，与 `ssh-keygen -lf` 输出一致）比对。首次连接或指纹变化时，连接在发送密码**之前**中止，由你在浏览器里核对并确认；指纹变化通常意味着服务器被冒充，只有重装系统或换机后才是正常的。
+* **登录令牌**：用 Worker 密钥 `TOKEN_SECRET` 签名，代码里没有任何固定密钥。
