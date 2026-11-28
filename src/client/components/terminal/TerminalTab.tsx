@@ -24,10 +24,12 @@ import {
   ChevronUp,
   ChevronDown,
   Radio,
+  FolderInput,
 } from 'lucide-react';
 
 interface TerminalTabProps {
   session: TerminalSession;
+  isVisible?: boolean;
 }
 
 const getXtermTheme = (mode: 'dark' | 'light') => {
@@ -79,7 +81,7 @@ const getXtermTheme = (mode: 'dark' | 'light') => {
   };
 };
 
-export const TerminalTab: React.FC<TerminalTabProps> = ({ session }) => {
+export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = true }) => {
   const {
     closeSession,
     openSession,
@@ -98,6 +100,8 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session }) => {
   const cmdInputRef = useRef<HTMLInputElement>(null);
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  const isVisibleRef = useRef(isVisible);
+  isVisibleRef.current = isVisible;
 
   const focusTerminal = useCallback(() => {
     if (cmdInputRef.current === document.activeElement) {
@@ -201,7 +205,9 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session }) => {
         if (cols >= 20 && rows >= 4 && ws && ws.readyState === WebSocket.OPEN) {
           ws.send(encodeControlMsg({ type: 'resize', cols, rows }));
         }
-        term.focus();
+        if (isVisibleRef.current) {
+          cmdInputRef.current?.focus();
+        }
       } catch {}
     });
 
@@ -307,11 +313,22 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session }) => {
           if (cols >= 20 && rows >= 4 && session.ws && session.ws.readyState === WebSocket.OPEN) {
             session.ws.send(encodeControlMsg({ type: 'resize', cols, rows }));
           }
-          termRef.current?.focus();
+          if (isVisibleRef.current) {
+            cmdInputRef.current?.focus();
+          }
         } catch {}
       });
     }
   }, [session.status]);
+
+  // Auto-focus SSH command input line whenever this SSH page is opened / switched to
+  useEffect(() => {
+    if (!isVisible) return;
+    const timer = setTimeout(() => {
+      cmdInputRef.current?.focus();
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [isVisible]);
 
   const handleReconnect = () => {
     reconnectSession(session.sessionId);
@@ -358,6 +375,20 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session }) => {
     if (clearAfterSend) {
       setCmdInput('');
     }
+  };
+
+  // Push current SFTP file directory into SSH terminal (cd)
+  const handlePushSftpDir = () => {
+    const targetPath = sessionRef.current.sftpPath || '/';
+    const { sessions } = useSessionStore.getState();
+    const currentSession = sessions.find((s) => s.sessionId === session.sessionId) || sessionRef.current;
+    const targetWs = currentSession?.ws;
+    if (!targetWs || targetWs.readyState !== WebSocket.OPEN) return;
+
+    const escapedPath = targetPath.replace(/'/g, "'\\''");
+    const frame = encodePtyData(new TextEncoder().encode(`cd '${escapedPath}'\r`));
+    targetWs.send(frame);
+    cmdInputRef.current?.focus();
   };
 
   // Keyboard navigation for bottom input
@@ -526,12 +557,13 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session }) => {
 
       {/* 2. Terminal Canvas Container */}
       <div
-        className="relative flex-1 min-h-0 w-full overflow-hidden cursor-text select-text"
+        className="relative flex-1 min-h-0 w-full overflow-hidden cursor-text select-text pt-2 px-2 pb-7"
+        style={{ backgroundColor: getXtermTheme(theme).background }}
         onClick={focusTerminal}
       >
         <div
           ref={containerRef}
-          className="h-full w-full p-2 select-text"
+          className="h-full w-full select-text"
           onClick={focusTerminal}
         />
 
@@ -584,6 +616,21 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session }) => {
 
         {/* Right Toolbar Buttons */}
         <div className="flex items-center space-x-1 text-fs-textMuted">
+          {/* Push Current SFTP Directory to SSH */}
+          <button
+            onClick={handlePushSftpDir}
+            disabled={session.status !== 'connected'}
+            title={`将当前文件目录 (${session.sftpPath || '/'}) 推送到 SSH 命令目录 (cd)`}
+            className={`flex items-center space-x-1 px-2 py-0.5 rounded border text-[11px] font-medium transition-colors ${
+              session.status === 'connected'
+                ? 'bg-fs-bg/60 border-fs-border hover:bg-fs-hover hover:text-fs-text'
+                : 'bg-fs-bg/30 border-fs-border/50 text-fs-textMuted/50 cursor-not-allowed'
+            }`}
+          >
+            <FolderInput className="w-3 h-3" />
+            <span>同步目录</span>
+          </button>
+
           {/* History Button */}
           <div className="relative">
             <button

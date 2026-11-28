@@ -214,7 +214,7 @@ export const SessionWorkspace: React.FC<SessionWorkspaceProps> = ({ session, isV
           <div className="flex flex-1 flex-col h-full min-w-0 overflow-hidden">
             {/* Top: Terminal & Log Area */}
             <div className="flex flex-1 h-full min-h-0 w-full overflow-hidden relative bg-fs-bg">
-              <TerminalTab session={session} />
+              <TerminalTab session={session} isVisible={isVisible} />
             </div>
 
             {/* Bottom Container: SFTP and Snippets */}
@@ -326,7 +326,7 @@ export const SessionWorkspace: React.FC<SessionWorkspaceProps> = ({ session, isV
                 mobileActiveView === 'terminal' ? 'flex flex-col' : 'hidden'
               }`}
             >
-              <TerminalTab session={session} />
+              <TerminalTab session={session} isVisible={isVisible && mobileActiveView === 'terminal'} />
               <MobileKeyBar />
             </div>
 
