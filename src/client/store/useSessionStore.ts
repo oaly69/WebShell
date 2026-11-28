@@ -46,6 +46,7 @@ interface SessionStoreState {
 
   disconnectSession: (sessionId: string) => void;
   reconnectSession: (sessionId: string) => void;
+  syncHostUpdates: (hosts: DecryptedHost[]) => void;
   sendInputToActive: (text: string, autoEnter?: boolean) => void;
   broadcastCommand: (text: string, autoEnter?: boolean) => void;
 
@@ -120,37 +121,39 @@ function attachWebSocketSession(
   set: (fn: (state: SessionStoreState) => Partial<SessionStoreState>) => void
 ) {
   ws.onopen = async () => {
-    let creds = host.credentials;
+    const { sessions } = get();
+    const current = sessions.find((s) => s.sessionId === sessionId);
+    const latestHost = current?.host || host;
+
+    let creds = latestHost.credentials;
     const { masterKey } = useAuthStore.getState();
-    if ((!creds || (!creds.password && !creds.privateKey)) && masterKey && host.encrypted_cred) {
+    if ((!creds || (!creds.password && !creds.privateKey)) && masterKey && latestHost.encrypted_cred) {
       try {
         const { decryptCredentials } = await import('../crypto/vault');
-        creds = await decryptCredentials(masterKey, host.encrypted_cred);
+        creds = await decryptCredentials(masterKey, latestHost.encrypted_cred);
       } catch (e) {
         console.error('Failed to decrypt host credentials on connect:', e);
       }
     }
 
-    const { sessions } = get();
-    const current = sessions.find((s) => s.sessionId === sessionId);
     const cols = current?.term?.cols || 80;
     const rows = current?.term?.rows || 24;
 
     // Send connect handshake
     const handshake = encodeControlMsg({
       type: 'connect',
-      hostId: host.id,
-      hostname: host.hostname.trim(),
-      port: host.port,
-      username: host.username.trim(),
-      authType: host.auth_type,
+      hostId: latestHost.id,
+      hostname: latestHost.hostname.trim(),
+      port: latestHost.port,
+      username: latestHost.username.trim(),
+      authType: latestHost.auth_type,
       password: creds?.password,
       privateKey: creds?.privateKey,
       passphrase: creds?.passphrase,
       connectionMode: creds?.connectionMode,
       cfAccessClientId: creds?.cfAccessClientId,
       cfAccessClientSecret: creds?.cfAccessClientSecret,
-      hostKey: host.host_key || undefined,
+      hostKey: latestHost.host_key || undefined,
       cols,
       rows,
     });
@@ -401,6 +404,38 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
     }));
 
     attachWebSocketSession(sessionId, current.host, ws, get, set);
+  },
+
+  syncHostUpdates: (hosts) => {
+    const hostMap = new Map(hosts.map((h) => [h.id, h]));
+    set((state) => ({
+      sessions: state.sessions.map((s) => {
+        const updated = hostMap.get(s.host.id);
+        if (!updated) return s;
+
+        const hasIncomingCreds =
+          !!updated.credentials &&
+          !!(
+            updated.credentials.password ||
+            updated.credentials.privateKey ||
+            updated.credentials.passphrase ||
+            updated.credentials.cfAccessClientId ||
+            updated.credentials.cfAccessClientSecret
+          );
+
+        const nextHost: DecryptedHost = hasIncomingCreds
+          ? updated
+          : {
+              ...updated,
+              credentials:
+                updated.encrypted_cred === s.host.encrypted_cred
+                  ? s.host.credentials
+                  : updated.credentials,
+            };
+
+        return { ...s, host: nextHost };
+      }),
+    }));
   },
 
   closeSession: (sessionId) => {

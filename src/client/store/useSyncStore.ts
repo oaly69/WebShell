@@ -5,6 +5,7 @@ import {
   decryptCredentials,
 } from '../crypto/vault';
 import { useAuthStore } from './useAuthStore';
+import { useSessionStore } from './useSessionStore';
 
 const STORAGE_KEY_HOST_GROUPS = 'fs_host_groups';
 const STORAGE_KEY_SNIPPET_CATS = 'fs_snippet_cats';
@@ -97,6 +98,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => ({
       }
 
       set({ hosts: decrypted, isLoading: false });
+      useSessionStore.getState().syncHostUpdates(decrypted);
     } catch (err) {
       console.error('Fetch hosts failed', err);
       set({ isLoading: false });
@@ -113,6 +115,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => ({
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     set((state) => ({ hosts: state.hosts.map((h) => (h.id === id ? { ...h, host_key: fingerprint } : h)) }));
+    useSessionStore.getState().syncHostUpdates(get().hosts);
   },
 
   saveHost: async (hostData) => {

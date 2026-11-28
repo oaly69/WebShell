@@ -64,7 +64,8 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
     if (isOpen) {
       fetchHosts();
       if (initialEditHost) {
-        setEditingHost(initialEditHost);
+        const latestHost = hosts.find((h) => h.id === initialEditHost.id) || initialEditHost;
+        setEditingHost(latestHost);
         setIsFormOpen(true);
       }
     } else {
