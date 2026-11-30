@@ -21,6 +21,10 @@ import {
   AlertCircle,
   Loader2,
   Upload,
+  Eye,
+  EyeOff,
+  ClipboardPaste,
+  ArrowLeft,
 } from 'lucide-react';
 
 interface HostManagerModalProps {
@@ -52,6 +56,8 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [showSshPassword, setShowSshPassword] = useState(false);
+  const [showCfSecret, setShowCfSecret] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   // Group Management states
@@ -67,10 +73,14 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
         const latestHost = hosts.find((h) => h.id === initialEditHost.id) || initialEditHost;
         setEditingHost(latestHost);
         setIsFormOpen(true);
+        setShowSshPassword(false);
+        setShowCfSecret(false);
       }
     } else {
       setEditingHost(null);
       setIsFormOpen(false);
+      setShowSshPassword(false);
+      setShowCfSecret(false);
     }
   }, [isOpen, initialEditHost]);
 
@@ -201,28 +211,33 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                <div className="flex items-center space-x-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0">
                   <button
+                    type="button"
                     onClick={() => handleConnect(host)}
                     title="连接"
-                    className="p-1 rounded hover:bg-fs-active text-fs-accent"
+                    className="p-1.5 md:p-1 rounded hover:bg-fs-active text-fs-accent"
                   >
                     <Play className="w-3.5 h-3.5" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setEditingHost(host);
                       setIsFormOpen(true);
+                      setShowSshPassword(false);
+                      setShowCfSecret(false);
                     }}
                     title="编辑"
-                    className="p-1 rounded hover:bg-fs-active text-fs-info"
+                    className="p-1.5 md:p-1 rounded hover:bg-fs-active text-fs-info"
                   >
                     <Edit className="w-3.5 h-3.5" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => deleteHost(host.id)}
                     title="删除"
-                    className="p-1 rounded hover:bg-fs-active text-fs-danger"
+                    className="p-1.5 md:p-1 rounded hover:bg-fs-active text-fs-danger"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -312,10 +327,14 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-2 sm:p-4">
-      <div className="flex flex-col md:flex-row h-[90vh] sm:h-[560px] w-full max-w-4xl overflow-hidden rounded-2xl border border-fs-border bg-fs-surface shadow-2xl">
-        {/* Left: Host Tree List */}
-        <div className="flex w-full md:w-1/2 flex-col border-b md:border-b-0 md:border-r border-fs-border bg-fs-bg/60 h-1/2 md:h-full">
-          <div className="flex items-center justify-between border-b border-fs-border p-3">
+      <div className="flex flex-col md:flex-row h-[92dvh] md:h-[580px] w-full max-w-4xl overflow-hidden rounded-2xl border border-fs-border bg-fs-surface shadow-2xl">
+        {/* Left: Host Tree List (hidden on mobile when form is open) */}
+        <div
+          className={`${
+            isFormOpen ? 'hidden md:flex' : 'flex'
+          } w-full md:w-1/2 flex-col md:border-r border-fs-border bg-fs-bg/60 h-full min-h-0`}
+        >
+          <div className="flex items-center justify-between border-b border-fs-border p-3 shrink-0">
             <div className="flex items-center space-x-2 text-sm font-semibold text-fs-text">
               <Server className="w-4 h-4 text-fs-accent" />
               <span>所有服务器 ({hosts.length})</span>
@@ -325,7 +344,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                 type="button"
                 onClick={() => setIsImportModalOpen(true)}
                 title="导入从 FinalShell 导出的服务器配置"
-                className="flex items-center space-x-1 rounded-lg bg-fs-hover hover:bg-fs-active px-2 py-1 text-xs text-fs-accent hover:text-fs-text transition-colors"
+                className="flex items-center space-x-1 rounded-lg bg-fs-hover hover:bg-fs-active px-2 py-1.5 md:py-1 text-xs text-fs-accent hover:text-fs-text transition-colors"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">导入</span>
@@ -334,7 +353,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                 type="button"
                 onClick={() => setIsGroupManagerOpen(true)}
                 title="管理服务器分组"
-                className="flex items-center space-x-1 rounded-lg bg-fs-hover hover:bg-fs-active px-2 py-1 text-xs text-fs-textMuted hover:text-fs-text transition-colors"
+                className="flex items-center space-x-1 rounded-lg bg-fs-hover hover:bg-fs-active px-2 py-1.5 md:py-1 text-xs text-fs-textMuted hover:text-fs-text transition-colors"
               >
                 <FolderCog className="w-3.5 h-3.5 text-fs-warning" />
                 <span className="hidden sm:inline">分组</span>
@@ -356,26 +375,37 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                     updated_at: Date.now(),
                   });
                   setIsCreatingNewGroup(false);
+                  setShowSshPassword(false);
+                  setShowCfSecret(false);
+                  setSaveError(null);
                   setIsFormOpen(true);
                 }}
-                className="flex items-center space-x-1 rounded-lg bg-fs-primary hover:bg-fs-primaryHover px-2.5 py-1 text-xs text-white transition-colors"
+                className="flex items-center space-x-1 rounded-lg bg-fs-primary hover:bg-fs-primaryHover px-2.5 py-1.5 md:py-1 text-xs text-white transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>新建主机</span>
               </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="关闭窗口"
+                className="md:hidden p-1.5 rounded-lg hover:bg-fs-hover text-fs-textMuted"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          <div className="p-2 border-b border-fs-border">
+          <div className="p-2 border-b border-fs-border shrink-0">
             <div className="relative">
               <input
                 type="text"
                 placeholder="搜索主机名或 IP..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full rounded bg-fs-surface border border-fs-border px-3 py-1.5 pl-8 text-xs text-fs-text placeholder-fs-textMuted focus:outline-none focus:border-fs-primary"
+                className="w-full rounded bg-fs-surface border border-fs-border px-3 py-1.5 pl-8 text-base sm:text-xs text-fs-text placeholder-fs-textMuted focus:outline-none focus:border-fs-primary"
               />
-              <Search className="absolute left-2.5 top-2 w-3.5 h-3.5 text-fs-textMuted" />
+              <Search className="absolute left-2.5 top-2.5 sm:top-2 w-3.5 h-3.5 text-fs-textMuted" />
             </div>
           </div>
 
@@ -388,13 +418,35 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
           </div>
         </div>
 
-        {/* Right: Add/Edit Host Form or Hint */}
-        <div className="flex w-full md:w-1/2 flex-col bg-fs-surface h-1/2 md:h-full">
-          <div className="flex items-center justify-between border-b border-fs-border p-3">
-            <h3 className="text-sm font-semibold text-fs-text">
-              {isFormOpen ? (editingHost?.id ? '编辑主机连接' : '新建主机连接') : '连接信息'}
-            </h3>
-            <button onClick={onClose} className="p-1 rounded hover:bg-fs-hover text-fs-textMuted">
+        {/* Right: Add/Edit Host Form or Hint (full height on mobile when form is open) */}
+        <div
+          className={`${
+            isFormOpen ? 'flex' : 'hidden md:flex'
+          } w-full md:w-1/2 flex-col bg-fs-surface h-full min-h-0`}
+        >
+          <div className="flex items-center justify-between border-b border-fs-border p-3 shrink-0">
+            <div className="flex items-center space-x-2">
+              {isFormOpen && (
+                <button
+                  type="button"
+                  onClick={() => setIsFormOpen(false)}
+                  aria-label="返回服务器列表"
+                  className="md:hidden flex items-center space-x-1 rounded-lg bg-fs-hover hover:bg-fs-active px-2 py-1 text-xs text-fs-text"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>列表</span>
+                </button>
+              )}
+              <h3 className="text-sm font-semibold text-fs-text">
+                {isFormOpen ? (editingHost?.id ? '编辑主机连接' : '新建主机连接') : '连接信息'}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭窗口"
+              className="p-1.5 md:p-1 rounded hover:bg-fs-hover text-fs-textMuted"
+            >
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -415,7 +467,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                   placeholder="例如: 生产环境主节点"
                   value={editingHost.name}
                   onChange={(e) => setEditingHost({ ...editingHost, name: e.target.value })}
-                  className="w-full rounded bg-fs-bg border border-fs-border px-3 py-1.5 text-xs text-fs-text focus:outline-none focus:border-fs-primary"
+                  className="w-full rounded bg-fs-bg border border-fs-border px-3 py-2 sm:py-1.5 text-base sm:text-xs text-fs-text focus:outline-none focus:border-fs-primary"
                 />
               </div>
 
@@ -431,7 +483,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                         credentials: { ...editingHost.credentials, connectionMode: 'tcp' },
                       })
                     }
-                    className={`rounded-lg border px-2.5 py-1.5 text-center font-medium transition-colors ${
+                    className={`rounded-lg border px-2.5 py-2 sm:py-1.5 text-center font-medium transition-colors ${
                       (editingHost.credentials.connectionMode || 'tcp') === 'tcp'
                         ? 'border-fs-primary bg-fs-primary/15 text-fs-text'
                         : 'border-fs-border bg-fs-bg text-fs-textMuted hover:text-fs-text'
@@ -447,7 +499,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                         credentials: { ...editingHost.credentials, connectionMode: 'cf_tunnel' },
                       })
                     }
-                    className={`rounded-lg border px-2.5 py-1.5 text-center font-medium transition-colors ${
+                    className={`rounded-lg border px-2.5 py-2 sm:py-1.5 text-center font-medium transition-colors ${
                       editingHost.credentials.connectionMode === 'cf_tunnel'
                         ? 'border-fs-warning bg-fs-warning/15 text-fs-warning'
                         : 'border-fs-border bg-fs-bg text-fs-textMuted hover:text-fs-text'
@@ -463,7 +515,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs text-fs-text">所属分组</label>
@@ -481,7 +533,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                       <select
                         value={editingHost.group_name || hostGroups[0] || '默认分组'}
                         onChange={(e) => setEditingHost({ ...editingHost, group_name: e.target.value })}
-                        className="flex-1 rounded bg-fs-bg border border-fs-border px-2.5 py-1.5 text-xs text-fs-text focus:outline-none focus:border-fs-primary"
+                        className="flex-1 rounded bg-fs-bg border border-fs-border px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-fs-text focus:outline-none focus:border-fs-primary"
                       >
                         {hostGroups.map((grp) => (
                           <option key={grp} value={grp} className="bg-fs-surface text-fs-text">
@@ -495,7 +547,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                           setIsCreatingNewGroup(true);
                           setNewGroupInput('');
                         }}
-                        className="rounded bg-fs-hover hover:bg-fs-active px-2 py-1.5 text-xs text-fs-accent whitespace-nowrap"
+                        className="rounded bg-fs-hover hover:bg-fs-active px-2.5 py-2 sm:px-2 sm:py-1.5 text-xs text-fs-accent whitespace-nowrap"
                         title="创建新分组"
                       >
                         + 新建
@@ -519,7 +571,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                             }
                           }
                         }}
-                        className="flex-1 rounded bg-fs-bg border border-fs-border px-2.5 py-1.5 text-xs text-fs-text focus:outline-none focus:border-fs-primary"
+                        className="flex-1 rounded bg-fs-bg border border-fs-border px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-fs-text focus:outline-none focus:border-fs-primary"
                       />
                       <button
                         type="button"
@@ -530,14 +582,14 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                           }
                           setIsCreatingNewGroup(false);
                         }}
-                        className="rounded bg-fs-primary hover:bg-fs-primaryHover px-2 py-1.5 text-xs text-white whitespace-nowrap"
+                        className="rounded bg-fs-primary hover:bg-fs-primaryHover px-2.5 py-2 sm:px-2 sm:py-1.5 text-xs text-white whitespace-nowrap"
                       >
                         确定
                       </button>
                       <button
                         type="button"
                         onClick={() => setIsCreatingNewGroup(false)}
-                        className="rounded bg-fs-hover hover:bg-fs-active px-1.5 py-1.5 text-xs text-fs-textMuted"
+                        className="rounded bg-fs-hover hover:bg-fs-active px-2 py-2 sm:px-1.5 sm:py-1.5 text-xs text-fs-textMuted"
                         title="取消"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -551,14 +603,15 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     value={editingHost.port}
                     onChange={(e) => setEditingHost({ ...editingHost, port: parseInt(e.target.value, 10) || 22 })}
-                    className="w-full rounded bg-fs-bg border border-fs-border px-3 py-1.5 text-xs text-fs-text focus:outline-none focus:border-fs-primary"
+                    className="w-full rounded bg-fs-bg border border-fs-border px-3 py-2 sm:py-1.5 text-base sm:text-xs text-fs-text focus:outline-none focus:border-fs-primary"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-fs-text mb-1">
                     {editingHost.credentials.connectionMode === 'cf_tunnel' ? 'CF Tunnel 域名' : '主机名 / IP 地址'}
@@ -566,6 +619,9 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                   <input
                     type="text"
                     required
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     placeholder={
                       editingHost.credentials.connectionMode === 'cf_tunnel'
                         ? 'ssh.example.com'
@@ -573,7 +629,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                     }
                     value={editingHost.hostname}
                     onChange={(e) => setEditingHost({ ...editingHost, hostname: e.target.value })}
-                    className="w-full rounded bg-fs-bg border border-fs-border px-3 py-1.5 text-xs text-fs-text focus:outline-none focus:border-fs-primary"
+                    className="w-full rounded bg-fs-bg border border-fs-border px-3 py-2 sm:py-1.5 text-base sm:text-xs text-fs-text focus:outline-none focus:border-fs-primary"
                   />
                 </div>
                 <div>
@@ -581,10 +637,13 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                   <input
                     type="text"
                     required
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     placeholder="root"
                     value={editingHost.username}
                     onChange={(e) => setEditingHost({ ...editingHost, username: e.target.value })}
-                    className="w-full rounded bg-fs-bg border border-fs-border px-3 py-1.5 text-xs text-fs-text focus:outline-none focus:border-fs-primary"
+                    className="w-full rounded bg-fs-bg border border-fs-border px-3 py-2 sm:py-1.5 text-base sm:text-xs text-fs-text focus:outline-none focus:border-fs-primary"
                   />
                 </div>
               </div>
@@ -594,9 +653,12 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                   <div className="text-[11px] font-medium text-fs-textMuted">
                     Cloudflare Access 零信任服务令牌 (若未启用 Access 鉴权请留空)
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       type="text"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       placeholder="CF-Access-Client-Id (可选)"
                       value={editingHost.credentials.cfAccessClientId || ''}
                       onChange={(e) =>
@@ -608,23 +670,39 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                           },
                         })
                       }
-                      className="w-full rounded bg-fs-surface border border-fs-border px-2.5 py-1 text-[11px] text-fs-text focus:outline-none focus:border-fs-primary font-mono"
+                      className="w-full rounded bg-fs-surface border border-fs-border px-2.5 py-1.5 sm:py-1 text-base sm:text-[11px] text-fs-text focus:outline-none focus:border-fs-primary font-mono"
                     />
-                    <input
-                      type="password"
-                      placeholder="CF-Access-Client-Secret (可选)"
-                      value={editingHost.credentials.cfAccessClientSecret || ''}
-                      onChange={(e) =>
-                        setEditingHost({
-                          ...editingHost,
-                          credentials: {
-                            ...editingHost.credentials,
-                            cfAccessClientSecret: e.target.value,
-                          },
-                        })
-                      }
-                      className="w-full rounded bg-fs-surface border border-fs-border px-2.5 py-1 text-[11px] text-fs-text focus:outline-none focus:border-fs-primary font-mono"
-                    />
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        placeholder="CF-Access-Client-Secret (可选)"
+                        value={editingHost.credentials.cfAccessClientSecret || ''}
+                        onChange={(e) =>
+                          setEditingHost({
+                            ...editingHost,
+                            credentials: {
+                              ...editingHost.credentials,
+                              cfAccessClientSecret: e.target.value,
+                            },
+                          })
+                        }
+                        style={{ WebkitTextSecurity: showCfSecret ? 'none' : 'disc' } as React.CSSProperties}
+                        className="w-full rounded bg-fs-surface border border-fs-border px-2.5 py-1.5 sm:py-1 pr-8 text-base sm:text-[11px] text-fs-text focus:outline-none focus:border-fs-primary font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCfSecret((v) => !v)}
+                        aria-pressed={showCfSecret}
+                        aria-label={showCfSecret ? '隐藏 Secret' : '显示 Secret'}
+                        className="absolute right-1.5 p-1 rounded text-fs-textMuted hover:text-fs-text"
+                      >
+                        {showCfSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -632,7 +710,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
               <div>
                 <label className="block text-xs text-fs-text mb-1">认证方式</label>
                 <div className="flex space-x-4 text-xs text-fs-text">
-                  <label className="flex items-center space-x-1 cursor-pointer">
+                  <label className="flex items-center space-x-1.5 cursor-pointer py-1">
                     <input
                       type="radio"
                       name="auth_type"
@@ -641,7 +719,7 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                     />
                     <span>密码认证</span>
                   </label>
-                  <label className="flex items-center space-x-1 cursor-pointer">
+                  <label className="flex items-center space-x-1.5 cursor-pointer py-1">
                     <input
                       type="radio"
                       name="auth_type"
@@ -657,47 +735,87 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs text-fs-text">SSH 密码</label>
-                    {editingHost.credentials.password &&
-                      editingHost.credentials.password.length >= 16 &&
-                      decodeFinalShellPassword(editingHost.credentials.password) !==
-                        editingHost.credentials.password && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditingHost({
-                              ...editingHost,
-                              credentials: {
-                                ...editingHost.credentials,
-                                password: decodeFinalShellPassword(
-                                  editingHost.credentials.password || ''
-                                ),
-                              },
-                            })
-                          }
-                          className="text-[10px] text-fs-accent hover:underline"
-                        >
-                          检测到 FinalShell 密文，点击一键解密
-                        </button>
-                      )}
+                    <div className="flex items-center space-x-2">
+                      {editingHost.credentials.password &&
+                        editingHost.credentials.password.length >= 16 &&
+                        decodeFinalShellPassword(editingHost.credentials.password) !==
+                          editingHost.credentials.password && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingHost({
+                                ...editingHost,
+                                credentials: {
+                                  ...editingHost.credentials,
+                                  password: decodeFinalShellPassword(
+                                    editingHost.credentials.password || ''
+                                  ),
+                                },
+                              })
+                            }
+                            className="text-[10px] text-fs-accent hover:underline"
+                          >
+                            检测到 FinalShell 密文，点击一键解密
+                          </button>
+                        )}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const text = await navigator.clipboard.readText();
+                            if (text) {
+                              setEditingHost({
+                                ...editingHost,
+                                credentials: { ...editingHost.credentials, password: text },
+                              });
+                            }
+                          } catch {}
+                        }}
+                        title="从剪贴板粘贴密码"
+                        className="flex items-center space-x-1 rounded bg-fs-hover hover:bg-fs-active px-2 py-0.5 text-[11px] text-fs-accent transition-colors"
+                      >
+                        <ClipboardPaste className="w-3 h-3" />
+                        <span>粘贴</span>
+                      </button>
+                    </div>
                   </div>
-                  <input
-                    type="password"
-                    placeholder="请输入密码（将在客户端加密存储）"
-                    value={editingHost.credentials.password || ''}
-                    onChange={(e) => {
-                      setEditingHost({
-                        ...editingHost,
-                        credentials: { ...editingHost.credentials, password: e.target.value },
-                      });
-                    }}
-                    className="w-full rounded bg-fs-bg border border-fs-border px-3 py-1.5 text-xs text-fs-text focus:outline-none focus:border-fs-primary"
-                  />
+                  <div className="relative flex items-center">
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      placeholder="请输入密码（支持直接粘贴，将在客户端加密存储）"
+                      value={editingHost.credentials.password || ''}
+                      onChange={(e) => {
+                        setEditingHost({
+                          ...editingHost,
+                          credentials: { ...editingHost.credentials, password: e.target.value },
+                        });
+                      }}
+                      style={{ WebkitTextSecurity: showSshPassword ? 'none' : 'disc' } as React.CSSProperties}
+                      className="w-full rounded bg-fs-bg border border-fs-border px-3 py-2 sm:py-1.5 pr-9 text-base sm:text-xs text-fs-text focus:outline-none focus:border-fs-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSshPassword((v) => !v)}
+                      aria-pressed={showSshPassword}
+                      aria-label={showSshPassword ? '隐藏密码' : '显示密码'}
+                      className="absolute right-2 p-1.5 sm:p-1 rounded text-fs-textMuted hover:text-fs-text"
+                    >
+                      {showSshPassword ? <EyeOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div>
                   <label className="block text-xs text-fs-text mb-1">私钥内容 (OpenSSH / PEM)</label>
                   <textarea
                     rows={4}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     placeholder="-----BEGIN OPENSSH PRIVATE KEY-----..."
                     value={editingHost.credentials.privateKey || ''}
                     onChange={(e) =>
@@ -706,23 +824,23 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                         credentials: { ...editingHost.credentials, privateKey: e.target.value },
                       })
                     }
-                    className="w-full rounded bg-fs-bg border border-fs-border p-2 text-xs font-mono text-fs-text focus:outline-none focus:border-fs-primary"
+                    className="w-full rounded bg-fs-bg border border-fs-border p-2 text-base sm:text-xs font-mono text-fs-text focus:outline-none focus:border-fs-primary"
                   />
                 </div>
               )}
 
-              <div className="flex justify-end space-x-2 pt-2">
+              <div className="flex justify-end space-x-2 pt-2 pb-1">
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="rounded bg-fs-hover hover:bg-fs-active px-3 py-1.5 text-xs text-fs-text"
+                  className="rounded-lg sm:rounded bg-fs-hover hover:bg-fs-active px-4 py-2 sm:px-3 sm:py-1.5 text-xs text-fs-text"
                 >
                   取消
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="flex items-center space-x-1.5 rounded bg-fs-primary hover:bg-fs-primaryHover px-4 py-1.5 text-xs font-medium text-white shadow disabled:opacity-50 transition-all"
+                  className="flex items-center space-x-1.5 rounded-lg sm:rounded bg-fs-primary hover:bg-fs-primaryHover px-5 py-2 sm:px-4 sm:py-1.5 text-xs font-medium text-white shadow disabled:opacity-50 transition-all"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{isSaving ? '正在保存...' : '保存连接'}</span>

@@ -25,7 +25,36 @@ import {
   ChevronDown,
   Radio,
   FolderInput,
+  FileText,
 } from 'lucide-react';
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '0';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, textarea.value.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 interface TerminalTabProps {
   session: TerminalSession;
@@ -153,10 +182,17 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedTip, setCopiedTip] = useState(false);
+  const [hasSelection, setHasSelection] = useState(false);
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  const [selectBufferText, setSelectBufferText] = useState('');
+  const selectPreRef = useRef<HTMLPreElement>(null);
 
   // Options
   const [autoEnter, setAutoEnter] = useState(() => localStorage.getItem('fs_opt_auto_enter') !== 'false');
   const [clearAfterSend, setClearAfterSend] = useState(() => localStorage.getItem('fs_opt_clear_send') !== 'false');
+  const [copyOnSelect, setCopyOnSelect] = useState(() => localStorage.getItem('fs_opt_copy_on_select') === 'true');
+  const copyOnSelectRef = useRef(copyOnSelect);
+  copyOnSelectRef.current = copyOnSelect;
   const [fontSize, setFontSize] = useState<number>(() => {
     const s = localStorage.getItem('fs_terminal_fontsize');
     return s ? parseInt(s, 10) : 13;
@@ -174,6 +210,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
       fontFamily: 'JetBrains Mono, Menlo, Monaco, Consolas, monospace',
       theme: getXtermTheme(theme),
       scrollback: 10000,
+      rightClickSelectsWord: true,
     });
 
     const fitAddon = new FitAddon();
@@ -183,6 +220,67 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
     term.loadAddon(searchAddon);
 
     term.open(containerRef.current);
+
+    // Support Ctrl+Shift+C / Ctrl+C (when text is selected) for copying, and Ctrl+Shift+V for pasting
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown') return true;
+      const isCtrlOrMeta = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (isCtrlOrMeta && e.shiftKey && key === 'c') {
+        const sel = term.getSelection();
+        if (sel) {
+          copyTextToClipboard(sel).then((ok) => {
+            if (ok) {
+              setCopiedTip(true);
+              setTimeout(() => setCopiedTip(false), 1500);
+            }
+          });
+        }
+        return false;
+      }
+
+      if (isCtrlOrMeta && !e.shiftKey && key === 'c' && term.hasSelection()) {
+        const sel = term.getSelection();
+        if (sel) {
+          copyTextToClipboard(sel).then((ok) => {
+            if (ok) {
+              setCopiedTip(true);
+              setTimeout(() => setCopiedTip(false), 1500);
+            }
+          });
+          term.clearSelection();
+        }
+        return false;
+      }
+
+      if (isCtrlOrMeta && e.shiftKey && key === 'v') {
+        handlePaste();
+        return false;
+      }
+
+      return true;
+    });
+
+    let copyTimer: ReturnType<typeof setTimeout> | null = null;
+    const onSelectionDisposable = term.onSelectionChange(() => {
+      const hasSel = term.hasSelection();
+      setHasSelection(hasSel);
+      if (hasSel && copyOnSelectRef.current) {
+        if (copyTimer) clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          const sel = term.getSelection();
+          if (sel) {
+            copyTextToClipboard(sel).then((ok) => {
+              if (ok) {
+                setCopiedTip(true);
+                setTimeout(() => setCopiedTip(false), 1500);
+              }
+            });
+          }
+        }, 220);
+      }
+    });
 
     // Replay any existing pty logs for this session so history is never lost
     if (session.ptyLogs && session.ptyLogs.length > 0) {
@@ -271,9 +369,11 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
     });
 
     return () => {
+      if (copyTimer) clearTimeout(copyTimer);
       window.removeEventListener('resize', handleRefit);
       window.removeEventListener('terminal-refit', handleRefit);
       onDataDisposable.dispose();
+      onSelectionDisposable.dispose();
       session.onPtyDataCallbacks.delete(onPtyData);
       try {
         term.dispose();
@@ -425,11 +525,47 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
   const handleCopy = () => {
     const sel = termRef.current?.getSelection() || cmdInput;
     if (sel) {
-      navigator.clipboard.writeText(sel).then(() => {
-        setCopiedTip(true);
-        setTimeout(() => setCopiedTip(false), 1500);
+      copyTextToClipboard(sel).then((ok) => {
+        if (ok) {
+          setCopiedTip(true);
+          setTimeout(() => setCopiedTip(false), 1500);
+        }
       });
     }
+  };
+
+  // Extract terminal buffer text for native text-selection mode (especially helpful on mobile)
+  const openSelectMode = () => {
+    const term = termRef.current;
+    if (!term) return;
+    const buffer = term.buffer.active;
+    const maxLines = 1200;
+    const startIdx = Math.max(0, buffer.length - maxLines);
+    const lines: string[] = [];
+
+    for (let i = startIdx; i < buffer.length; i++) {
+      const line = buffer.getLine(i);
+      if (!line) continue;
+      const text = line.translateToString(true);
+      if (line.isWrapped && lines.length > 0) {
+        lines[lines.length - 1] += line.translateToString(false);
+      } else {
+        lines.push(text);
+      }
+    }
+
+    // Trim trailing empty lines
+    while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
+      lines.pop();
+    }
+
+    setSelectBufferText(lines.join('\n') || '（当前终端暂无可选择内容）');
+    setIsSelectMode(true);
+    requestAnimationFrame(() => {
+      if (selectPreRef.current) {
+        selectPreRef.current.scrollTop = selectPreRef.current.scrollHeight;
+      }
+    });
   };
 
   // Paste from clipboard
@@ -497,6 +633,20 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
 
         <div className="flex items-center space-x-1.5 shrink-0">
           <button
+            type="button"
+            onClick={() => (isSelectMode ? setIsSelectMode(false) : openSelectMode())}
+            title="文本选择模式 (方便手机/触屏长按选择复制)"
+            className={`flex items-center space-x-1 rounded px-2 py-0.5 transition-colors ${
+              isSelectMode
+                ? 'bg-fs-primary text-white'
+                : 'hover:bg-fs-hover text-fs-textMuted hover:text-fs-text'
+            }`}
+          >
+            <FileText className="w-3 h-3" />
+            <span>{isSelectMode ? '返回终端' : '选择复制'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => termRef.current?.clear()}
             title="清空当前终端屏幕"
             className="flex items-center space-x-1 rounded px-2 py-0.5 hover:bg-fs-hover text-fs-textMuted hover:text-fs-text transition-colors"
@@ -566,6 +716,89 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
           className="h-full w-full select-text"
           onClick={focusTerminal}
         />
+
+        {/* Floating Copy Pill when xterm has an active selection */}
+        {hasSelection && !isSelectMode && (
+          <div className="absolute top-3 right-4 z-20 flex items-center space-x-1.5 rounded-lg border border-fs-border bg-fs-surface/95 backdrop-blur-md px-2.5 py-1 shadow-lg text-xs">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleCopy();
+              }}
+              className="flex items-center space-x-1 text-fs-accent hover:text-fs-text font-medium"
+            >
+              {copiedTip ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedTip ? '已复制' : '复制选中'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                termRef.current?.clearSelection();
+                setHasSelection(false);
+              }}
+              aria-label="取消选择"
+              className="p-0.5 rounded hover:bg-fs-hover text-fs-textMuted"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
+        {/* Native Text Selection Mode Overlay (for mobile long-press / easy copy) */}
+        {isSelectMode && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute inset-0 z-25 flex flex-col bg-fs-bg"
+            style={{ backgroundColor: getXtermTheme(theme).background }}
+          >
+            <div className="flex items-center justify-between border-b border-fs-border bg-fs-surface/95 px-3 py-1.5 text-xs shrink-0">
+              <span className="text-fs-textMuted text-[11px] truncate mr-2">
+                长按或拖动可自由选择文本
+              </span>
+              <div className="flex items-center space-x-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const winSel = window.getSelection()?.toString();
+                    const targetText = winSel && winSel.length > 0 ? winSel : selectBufferText;
+                    copyTextToClipboard(targetText).then((ok) => {
+                      if (ok) {
+                        setCopiedTip(true);
+                        setTimeout(() => setCopiedTip(false), 1500);
+                      }
+                    });
+                  }}
+                  className="flex items-center space-x-1 rounded-md bg-fs-primary hover:bg-fs-primaryHover px-2.5 py-1 text-[11px] font-medium text-white transition-colors"
+                >
+                  {copiedTip ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedTip ? '已复制' : '复制选中/全部'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSelectMode(false)}
+                  className="flex items-center space-x-1 rounded-md bg-fs-hover hover:bg-fs-active px-2 py-1 text-[11px] text-fs-text transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                  <span>退出</span>
+                </button>
+              </div>
+            </div>
+            <pre
+              ref={selectPreRef}
+              style={{
+                userSelect: 'text',
+                WebkitUserSelect: 'text',
+                fontSize: `${fontSize}px`,
+                color: getXtermTheme(theme).foreground,
+              }}
+              className="flex-1 overflow-auto p-3 m-0 font-mono whitespace-pre-wrap break-all select-text leading-relaxed"
+            >
+              {selectBufferText}
+            </pre>
+          </div>
+        )}
 
         {/* Disconnected / Error Overlay */}
         {session.status !== 'connected' && (
@@ -725,6 +958,18 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
                     className="rounded text-fs-primary"
                   />
                   <span>发送后清空输入框</span>
+                </label>
+                <label className="flex items-center space-x-2 cursor-pointer text-fs-text hover:text-fs-primary">
+                  <input
+                    type="checkbox"
+                    checked={copyOnSelect}
+                    onChange={(e) => {
+                      setCopyOnSelect(e.target.checked);
+                      localStorage.setItem('fs_opt_copy_on_select', String(e.target.checked));
+                    }}
+                    className="rounded text-fs-primary"
+                  />
+                  <span>选中文本自动复制</span>
                 </label>
                 <div className="border-t border-fs-border pt-1">
                   <label className="flex items-center space-x-2 cursor-pointer text-fs-text hover:text-fs-primary">
