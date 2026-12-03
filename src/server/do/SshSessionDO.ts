@@ -22,6 +22,14 @@ export class SshSessionDO extends DurableObject {
   private isMonitorEnabled = false;
   private isMonitorRunning = false;
 
+  private sshState: 'idle' | 'connecting' | 'connected' | 'disconnected' = 'idle';
+  private disconnectReason = '';
+  private userDisconnected = false;
+  private detachedPtyBuffer: Uint8Array[] = [];
+  private detachedPtyBytes = 0;
+  private readonly maxDetachedPtyBytes = 128 * 1024;
+  private readonly detachGraceMs = 5 * 60 * 1000;
+
   async fetch(request: Request): Promise<Response> {
     const upgradeHeader = request.headers.get('Upgrade');
     if (upgradeHeader !== 'websocket') {
@@ -31,7 +39,18 @@ export class SshSessionDO extends DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
+    // Cancel any pending grace-period cleanup alarm since a client is attaching
+    await this.ctx.storage.deleteAlarm().catch(() => {});
+
+    // Replace previous WebSocket cleanly without destroying the underlying SSH session
+    const prevWs = this.ws;
     this.ws = server;
+    if (prevWs) {
+      try {
+        prevWs.close(1000, 'Replaced by reattaching client');
+      } catch {}
+    }
+
     server.accept();
 
     server.addEventListener('message', async (event: MessageEvent) => {
@@ -46,21 +65,31 @@ export class SshSessionDO extends DurableObject {
       }
     });
 
-    server.addEventListener('close', () => {
-      this.cleanup();
+    const handleWsDisconnect = () => {
+      if (this.ws !== server) return;
+      this.ws = null;
+
+      if (this.userDisconnected || this.sshState === 'disconnected' || !this.ssh) {
+        this.cleanup();
+      } else {
+        // Keep SSH alive for grace period so backgrounded/mobile clients can seamlessly reattach
+        this.ctx.storage.setAlarm(Date.now() + this.detachGraceMs).catch(() => {});
+      }
       try {
         server.close(1000, 'Normal Closure');
       } catch {}
-    });
+    };
 
-    server.addEventListener('error', () => {
-      this.cleanup();
-      try {
-        server.close(1011, 'Internal Error');
-      } catch {}
-    });
+    server.addEventListener('close', handleWsDisconnect);
+    server.addEventListener('error', handleWsDisconnect);
 
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.ws) {
+      this.cleanup();
+    }
   }
 
   private async handleClientMessage(data: any): Promise<void> {
@@ -99,7 +128,50 @@ export class SshSessionDO extends DurableObject {
 
   private async handleControlMessage(msg: ClientControlMsg): Promise<void> {
     switch (msg.type) {
+      case 'ping': {
+        this.sendControl({ type: 'pong', ts: msg.ts });
+        break;
+      }
+
+      case 'attach': {
+        if (this.ssh && (this.sshState === 'connected' || this.sshState === 'connecting')) {
+          if (msg.cols && msg.rows && this.sshState === 'connected') {
+            this.ssh.resizeShell(msg.cols, msg.rows).catch(() => {});
+          }
+          this.sendControl({ type: 'attached', state: this.sshState });
+          if (this.detachedPtyBuffer.length > 0 && this.ws) {
+            for (const chunk of this.detachedPtyBuffer) {
+              try {
+                this.ws.send(encodePtyData(chunk));
+              } catch {
+                break;
+              }
+            }
+            this.detachedPtyBuffer = [];
+            this.detachedPtyBytes = 0;
+          }
+        } else {
+          this.sendControl({
+            type: 'attached',
+            state: 'disconnected',
+            message: this.disconnectReason || '会话已过期，需要重新连接',
+          });
+        }
+        break;
+      }
+
       case 'connect': {
+        if (this.ssh) {
+          try {
+            this.ssh.close('Reconnecting');
+          } catch {}
+          this.ssh = null;
+        }
+        this.userDisconnected = false;
+        this.sshState = 'connecting';
+        this.disconnectReason = '';
+        this.detachedPtyBuffer = [];
+        this.detachedPtyBytes = 0;
         this.sendControl({ type: 'status', state: 'connecting' });
         this.isMonitorRunning = false;
         this.sftp = null;
@@ -120,6 +192,7 @@ export class SshSessionDO extends DurableObject {
           cfAccessClientSecret: msg.cfAccessClientSecret,
           cols: msg.cols || 80,
           rows: msg.rows || 24,
+          keepaliveInterval: msg.keepaliveInterval ?? 30,
           expectedHostKey: msg.hostKey,
           onHostKeyProblem: (err) => {
             this.sendControl({ type: 'host_key', kind: err.kind, fingerprint: err.fingerprint, algorithm: err.algorithm, expected: err.expected });
@@ -136,6 +209,8 @@ export class SshSessionDO extends DurableObject {
             }
           },
           onClose: (reason) => {
+            this.sshState = 'disconnected';
+            this.disconnectReason = reason;
             this.sendControl({ type: 'status', state: 'disconnected', message: reason });
           },
         });
@@ -143,6 +218,7 @@ export class SshSessionDO extends DurableObject {
         this.sshConnectPromise = this.ssh.connect();
         try {
           await this.sshConnectPromise;
+          this.sshState = 'connected';
           this.sendControl({ type: 'status', state: 'connected' });
 
           // If monitor_toggle arrived while connecting, start monitor channel now
@@ -153,10 +229,12 @@ export class SshSessionDO extends DurableObject {
             });
           }
         } catch (err: any) {
+          this.sshState = 'disconnected';
+          this.disconnectReason = err?.message || '连接失败';
           this.sendControl({
             type: 'status',
             state: 'disconnected',
-            message: err?.message || '连接失败',
+            message: this.disconnectReason,
           });
         }
         break;
@@ -171,11 +249,15 @@ export class SshSessionDO extends DurableObject {
       }
 
       case 'disconnect': {
-        this.cleanup();
+        this.userDisconnected = true;
+        this.sshState = 'disconnected';
+        this.disconnectReason = '已主动断开连接';
         this.sendControl({ type: 'status', state: 'disconnected', message: '已主动断开连接' });
+        const currentWs = this.ws;
+        this.cleanup();
         try {
-          if (this.ws) {
-            this.ws.close(1000, 'User disconnect');
+          if (currentWs) {
+            currentWs.close(1000, 'User disconnect');
           }
         } catch {}
         break;
@@ -387,22 +469,43 @@ export class SshSessionDO extends DurableObject {
 
   private sendControl(msg: any): void {
     if (this.ws) {
-      this.ws.send(encodeControlMsg(msg));
+      try {
+        this.ws.send(encodeControlMsg(msg));
+      } catch {}
+    }
+  }
+
+  private bufferDetachedPty(data: Uint8Array): void {
+    const copy = new Uint8Array(data);
+    this.detachedPtyBuffer.push(copy);
+    this.detachedPtyBytes += copy.byteLength;
+    while (this.detachedPtyBytes > this.maxDetachedPtyBytes && this.detachedPtyBuffer.length > 0) {
+      const removed = this.detachedPtyBuffer.shift()!;
+      this.detachedPtyBytes -= removed.byteLength;
     }
   }
 
   private sendPty(data: Uint8Array): void {
     if (this.ws) {
-      this.ws.send(encodePtyData(data));
+      try {
+        this.ws.send(encodePtyData(data));
+        return;
+      } catch {}
     }
+    this.bufferDetachedPty(data);
   }
 
   private cleanup(): void {
+    this.ctx.storage.deleteAlarm().catch(() => {});
     if (this.ssh) {
       this.ssh.close('Session closed');
       this.ssh = null;
     }
+    this.sshState = 'disconnected';
     this.sftp = null;
+    this.sftpInitPromise = null;
     this.ws = null;
+    this.detachedPtyBuffer = [];
+    this.detachedPtyBytes = 0;
   }
 }

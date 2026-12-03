@@ -9,6 +9,53 @@ import { useSessionStore } from './useSessionStore';
 
 const STORAGE_KEY_HOST_GROUPS = 'fs_host_groups';
 const STORAGE_KEY_SNIPPET_CATS = 'fs_snippet_cats';
+const STORAGE_KEY_RECENT_HOSTS_PREFIX = 'fs_recent_hosts_';
+const MAX_RECENT_HOSTS = 10;
+
+export interface RecentHostEntry {
+  hostId: string;
+  connectedAt: number;
+}
+
+function getRecentHostsStorageKey(): string {
+  const userId = useAuthStore.getState().user?.id || 'default';
+  return `${STORAGE_KEY_RECENT_HOSTS_PREFIX}${userId}`;
+}
+
+function loadRecentHostsLocal(): RecentHostEntry[] {
+  try {
+    const raw = localStorage.getItem(getRecentHostsStorageKey());
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((x) => x && typeof x.hostId === 'string' && typeof x.connectedAt === 'number')
+      .slice(0, MAX_RECENT_HOSTS);
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentHostsLocal(list: RecentHostEntry[]): void {
+  try {
+    localStorage.setItem(getRecentHostsStorageKey(), JSON.stringify(list));
+  } catch {}
+}
+
+function mergeRecentHosts(a: RecentHostEntry[], b: RecentHostEntry[]): RecentHostEntry[] {
+  const map = new Map<string, number>();
+  for (const item of [...a, ...b]) {
+    if (!item || typeof item.hostId !== 'string' || typeof item.connectedAt !== 'number') continue;
+    const prev = map.get(item.hostId) ?? 0;
+    if (item.connectedAt > prev) {
+      map.set(item.hostId, item.connectedAt);
+    }
+  }
+  return Array.from(map.entries())
+    .map(([hostId, connectedAt]) => ({ hostId, connectedAt }))
+    .sort((x, y) => y.connectedAt - x.connectedAt)
+    .slice(0, MAX_RECENT_HOSTS);
+}
 
 function loadStoredList(key: string, defaultItem: string): string[] {
   try {
@@ -26,11 +73,15 @@ interface SyncStoreState {
   hosts: DecryptedHost[];
   snippets: SnippetRecord[];
   settings: Record<string, string>;
+  recentHosts: RecentHostEntry[];
   isLoading: boolean;
   customHostGroups: string[];
   customSnippetCategories: string[];
 
   fetchHosts: () => Promise<void>;
+  fetchSettings: () => Promise<void>;
+  recordRecentHost: (hostId: string) => void;
+  clearRecentHosts: () => void;
   saveHost: (
     host: Omit<DecryptedHost, 'updated_at' | 'id' | 'user_id'> & {
       id?: string;
@@ -57,6 +108,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => ({
   hosts: [],
   snippets: [],
   settings: {},
+  recentHosts: loadRecentHostsLocal(),
   isLoading: false,
   customHostGroups: loadStoredList(STORAGE_KEY_HOST_GROUPS, '默认分组'),
   customSnippetCategories: loadStoredList(STORAGE_KEY_SNIPPET_CATS, '通用'),
@@ -102,6 +154,65 @@ export const useSyncStore = create<SyncStoreState>((set, get) => ({
     } catch (err) {
       console.error('Fetch hosts failed', err);
       set({ isLoading: false });
+    }
+  },
+
+  fetchSettings: async () => {
+    const { token } = useAuthStore.getState();
+    const localRecent = loadRecentHostsLocal();
+    if (!token) {
+      set({ recentHosts: localRecent });
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/settings', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const settings = (await res.json()) as Record<string, string>;
+      let remoteRecent: RecentHostEntry[] = [];
+      if (settings.recent_hosts) {
+        try {
+          const parsed = JSON.parse(settings.recent_hosts);
+          if (Array.isArray(parsed)) remoteRecent = parsed;
+        } catch {}
+      }
+      const merged = mergeRecentHosts(localRecent, remoteRecent);
+      saveRecentHostsLocal(merged);
+      set({ settings, recentHosts: merged });
+    } catch (err) {
+      console.error('Fetch settings failed', err);
+    }
+  },
+
+  recordRecentHost: (hostId: string) => {
+    if (!hostId) return;
+    const now = Date.now();
+    const next = mergeRecentHosts([{ hostId, connectedAt: now }], get().recentHosts);
+    saveRecentHostsLocal(next);
+    set({ recentHosts: next });
+
+    const { token } = useAuthStore.getState();
+    if (token) {
+      fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ key: 'recent_hosts', value: JSON.stringify(next) }),
+      }).catch(() => {});
+    }
+  },
+
+  clearRecentHosts: () => {
+    saveRecentHostsLocal([]);
+    set({ recentHosts: [] });
+    const { token } = useAuthStore.getState();
+    if (token) {
+      fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ key: 'recent_hosts', value: '[]' }),
+      }).catch(() => {});
     }
   },
 

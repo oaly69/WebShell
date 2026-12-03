@@ -25,8 +25,18 @@ export type ClientControlMsg =
       // The host key fingerprint pinned for this host; without it, or when
       // the server's differs, the connection stops before authenticating.
       hostKey?: string;
+      keepaliveInterval?: number;
       cols?: number;
       rows?: number;
+    }
+  | {
+      type: 'attach';
+      cols?: number;
+      rows?: number;
+    }
+  | {
+      type: 'ping';
+      ts: number;
     }
   | {
       type: 'resize';
@@ -112,6 +122,15 @@ export type ServerControlMsg =
   | {
       type: 'status';
       state: 'connecting' | 'connected' | 'disconnected' | 'error';
+      message?: string;
+    }
+  | {
+      type: 'pong';
+      ts: number;
+    }
+  | {
+      type: 'attached';
+      state: 'connected' | 'connecting' | 'disconnected';
       message?: string;
     }
   | {

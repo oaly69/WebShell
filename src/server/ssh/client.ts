@@ -23,6 +23,7 @@ export interface SshConnectOptions {
   cfAccessClientSecret?: string;
   cols?: number;
   rows?: number;
+  keepaliveInterval?: number;
   // expectedHostKey is the pinned fingerprint ("SHA256:..."); the
   // connection stops before authenticating unless the server proves it
   // holds that key (hostkey.ts).
@@ -324,6 +325,11 @@ export class SshClient {
   private connectResolve: (() => void) | null = null;
   private connectReject: ((err: Error) => void) | null = null;
 
+  // SSH protocol keepalive state
+  private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
+  private missedKeepalives = 0;
+  private readonly maxMissedKeepalives = 3;
+
   // Pending channel open confirmations
   private pendingChannels = new Map<
     number,
@@ -598,6 +604,7 @@ export class SshClient {
 
   // Handle unpacked SSH Protocol Packet
   private async handlePacket(payload: Uint8Array): Promise<void> {
+    this.missedKeepalives = 0;
     const reader = new SshPacketReader(payload);
     const msgType = reader.readByte();
 
@@ -611,6 +618,8 @@ export class SshClient {
       case SSH_MSG.IGNORE:
       case SSH_MSG.DEBUG:
       case SSH_MSG.USERAUTH_BANNER:
+      case SSH_MSG.REQUEST_SUCCESS:
+      case SSH_MSG.REQUEST_FAILURE:
         break;
       case SSH_MSG.GLOBAL_REQUEST: {
         const _reqName = reader.readString();
@@ -874,6 +883,7 @@ export class SshClient {
     writer.writeUint32(maxPacket);
 
     await this.sendPacket(writer);
+    this.startKeepalive();
   }
 
   // Open Channels (exec or sftp) called from outside the packet loop
@@ -1090,9 +1100,41 @@ export class SshClient {
     return nextWrite;
   }
 
+  private startKeepalive(): void {
+    this.stopKeepalive();
+    const intervalSec = this.options.keepaliveInterval ?? 30;
+    if (!intervalSec || intervalSec <= 0) return;
+
+    this.missedKeepalives = 0;
+    this.keepaliveTimer = setInterval(() => {
+      if (this.isClosed) {
+        this.stopKeepalive();
+        return;
+      }
+      if (this.missedKeepalives >= this.maxMissedKeepalives) {
+        this.close('SSH 心跳保活超时，连接已断开');
+        return;
+      }
+      this.missedKeepalives++;
+      const writer = new SshPacketWriter();
+      writer.writeByte(SSH_MSG.GLOBAL_REQUEST);
+      writer.writeString('keepalive@openssh.com');
+      writer.writeBoolean(true);
+      this.sendPacket(writer).catch(() => {});
+    }, intervalSec * 1000);
+  }
+
+  private stopKeepalive(): void {
+    if (this.keepaliveTimer) {
+      clearInterval(this.keepaliveTimer);
+      this.keepaliveTimer = null;
+    }
+  }
+
   public close(reason: string = 'Closed'): void {
     if (this.isClosed) return;
     this.isClosed = true;
+    this.stopKeepalive();
 
     if (this.connectReject) {
       const reject = this.connectReject;

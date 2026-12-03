@@ -13,7 +13,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 export const App: React.FC = () => {
   const { checkAuthStatus, token, masterKey } = useAuthStore();
-  const { fetchHosts, fetchSnippets } = useSyncStore();
+  const { fetchHosts, fetchSnippets, fetchSettings } = useSyncStore();
   const { sessions, activeSessionId, activeTab, setActiveTab } = useSessionStore();
 
   const [isHostManagerOpen, setIsHostManagerOpen] = useState(false);
@@ -55,6 +55,7 @@ export const App: React.FC = () => {
     if (token) {
       fetchHosts();
       fetchSnippets();
+      fetchSettings();
     }
   }, [token, masterKey]);
 
@@ -94,6 +95,10 @@ export const App: React.FC = () => {
           <div className={`h-full w-full ${isOverview ? 'flex flex-1' : 'hidden'}`}>
             <OverviewDashboard
               onOpenHostManager={() => setIsHostManagerOpen(true)}
+              onEditHost={(host) => {
+                setInitialEditHost(host);
+                setIsHostManagerOpen(true);
+              }}
               onOpenUserManagement={() => setIsUserManagementOpen(true)}
               onOpenSnippets={() => setIsSnippetsOpen(true)}
               onInstallPwa={handleInstallPwa}

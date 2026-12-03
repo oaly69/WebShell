@@ -27,6 +27,10 @@ export interface TerminalSession {
   ptyLogs: Uint8Array[];
   term?: any;
   fitAddon?: any;
+  intentionalDisconnect?: boolean;
+  lastPingAt?: number;
+  lastPongAt?: number;
+  reattachAttempts?: number;
 }
 
 interface SessionStoreState {
@@ -46,6 +50,7 @@ interface SessionStoreState {
 
   disconnectSession: (sessionId: string) => void;
   reconnectSession: (sessionId: string) => void;
+  reattachSession: (sessionId: string) => void;
   syncHostUpdates: (hosts: DecryptedHost[]) => void;
   sendInputToActive: (text: string, autoEnter?: boolean) => void;
   broadcastCommand: (text: string, autoEnter?: boolean) => void;
@@ -113,58 +118,112 @@ ${check}
   get().reconnectSession(sessionId);
 }
 
+async function sendConnectHandshake(
+  sessionId: string,
+  host: DecryptedHost,
+  ws: WebSocket,
+  get: () => SessionStoreState
+) {
+  const { sessions } = get();
+  const current = sessions.find((s) => s.sessionId === sessionId);
+  const latestHost = current?.host || host;
+
+  let creds = latestHost.credentials;
+  const { masterKey } = useAuthStore.getState();
+  if ((!creds || (!creds.password && !creds.privateKey)) && masterKey && latestHost.encrypted_cred) {
+    try {
+      const { decryptCredentials } = await import('../crypto/vault');
+      creds = await decryptCredentials(masterKey, latestHost.encrypted_cred);
+    } catch (e) {
+      console.error('Failed to decrypt host credentials on connect:', e);
+    }
+  }
+
+  const cols = current?.term?.cols || 80;
+  const rows = current?.term?.rows || 24;
+
+  const handshake = encodeControlMsg({
+    type: 'connect',
+    hostId: latestHost.id,
+    hostname: latestHost.hostname.trim(),
+    port: latestHost.port,
+    username: latestHost.username.trim(),
+    authType: latestHost.auth_type,
+    password: creds?.password,
+    privateKey: creds?.privateKey,
+    passphrase: creds?.passphrase,
+    connectionMode: creds?.connectionMode,
+    cfAccessClientId: creds?.cfAccessClientId,
+    cfAccessClientSecret: creds?.cfAccessClientSecret,
+    hostKey: latestHost.host_key || undefined,
+    keepaliveInterval: latestHost.keepalive_interval ?? 30,
+    cols,
+    rows,
+  });
+  ws.send(handshake);
+
+  if (current?.isMonitorOpen !== false) {
+    ws.send(encodeControlMsg({ type: 'monitor_toggle', enabled: true }));
+  }
+}
+
+const reattachTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleAutoReattach(
+  sessionId: string,
+  get: () => SessionStoreState
+) {
+  if (reattachTimers.has(sessionId)) return;
+  const current = get().sessions.find((s) => s.sessionId === sessionId);
+  if (!current || current.intentionalDisconnect) return;
+
+  const attempt = current.reattachAttempts ?? 0;
+  if (attempt >= 5) return;
+
+  const delayMs = Math.min(10000, 1000 * Math.pow(2, attempt));
+  const timer = setTimeout(() => {
+    reattachTimers.delete(sessionId);
+    const latest = get().sessions.find((s) => s.sessionId === sessionId);
+    if (!latest || latest.intentionalDisconnect) return;
+    if (latest.ws && latest.ws.readyState === WebSocket.OPEN && latest.status === 'connected') return;
+    get().reattachSession(sessionId);
+  }, delayMs);
+  reattachTimers.set(sessionId, timer);
+}
+
 function attachWebSocketSession(
   sessionId: string,
   host: DecryptedHost,
   ws: WebSocket,
   get: () => SessionStoreState,
-  set: (fn: (state: SessionStoreState) => Partial<SessionStoreState>) => void
+  set: (fn: (state: SessionStoreState) => Partial<SessionStoreState>) => void,
+  mode: 'connect' | 'attach' = 'connect'
 ) {
   ws.onopen = async () => {
-    const { sessions } = get();
-    const current = sessions.find((s) => s.sessionId === sessionId);
-    const latestHost = current?.host || host;
-
-    let creds = latestHost.credentials;
-    const { masterKey } = useAuthStore.getState();
-    if ((!creds || (!creds.password && !creds.privateKey)) && masterKey && latestHost.encrypted_cred) {
-      try {
-        const { decryptCredentials } = await import('../crypto/vault');
-        creds = await decryptCredentials(masterKey, latestHost.encrypted_cred);
-      } catch (e) {
-        console.error('Failed to decrypt host credentials on connect:', e);
-      }
+    const existingTimer = reattachTimers.get(sessionId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      reattachTimers.delete(sessionId);
     }
 
+    const now = Date.now();
+    set((state) => ({
+      sessions: state.sessions.map((s) =>
+        s.sessionId === sessionId
+          ? { ...s, lastPingAt: now, lastPongAt: now, reattachAttempts: 0 }
+          : s
+      ),
+    }));
+
+    const current = get().sessions.find((s) => s.sessionId === sessionId);
     const cols = current?.term?.cols || 80;
     const rows = current?.term?.rows || 24;
 
-    // Send connect handshake
-    const handshake = encodeControlMsg({
-      type: 'connect',
-      hostId: latestHost.id,
-      hostname: latestHost.hostname.trim(),
-      port: latestHost.port,
-      username: latestHost.username.trim(),
-      authType: latestHost.auth_type,
-      password: creds?.password,
-      privateKey: creds?.privateKey,
-      passphrase: creds?.passphrase,
-      connectionMode: creds?.connectionMode,
-      cfAccessClientId: creds?.cfAccessClientId,
-      cfAccessClientSecret: creds?.cfAccessClientSecret,
-      hostKey: latestHost.host_key || undefined,
-      cols,
-      rows,
-    });
-    ws.send(handshake);
-
-    // Enable monitoring by default
-    const monitorReq = encodeControlMsg({
-      type: 'monitor_toggle',
-      enabled: true,
-    });
-    ws.send(monitorReq);
+    if (mode === 'attach') {
+      ws.send(encodeControlMsg({ type: 'attach', cols, rows }));
+    } else {
+      await sendConnectHandshake(sessionId, host, ws, get);
+    }
   };
 
   ws.onmessage = (event: MessageEvent) => {
@@ -202,7 +261,35 @@ function attachWebSocketSession(
           }
         }
 
-        if (msg.type === 'host_key') {
+        if (msg.type === 'pong') {
+          const now = Date.now();
+          set((state) => ({
+            sessions: state.sessions.map((s) =>
+              s.sessionId === sessionId ? { ...s, lastPongAt: now } : s
+            ),
+          }));
+        } else if (msg.type === 'attached') {
+          if (msg.state === 'connected' || msg.state === 'connecting') {
+            set((state) => ({
+              sessions: state.sessions.map((s) =>
+                s.sessionId === sessionId
+                  ? { ...s, status: msg.state, errorMessage: undefined, reattachAttempts: 0 }
+                  : s
+              ),
+            }));
+            if (current.isMonitorOpen) {
+              ws.send(encodeControlMsg({ type: 'monitor_toggle', enabled: true }));
+            }
+            if (current.term) {
+              try {
+                current.term.write('\r\n\x1b[32m[WebShell: 连接已恢复，会话无缝续接]\x1b[0m\r\n');
+              } catch {}
+            }
+          } else {
+            // DO session expired or closed; fall back to fresh connect
+            void sendConnectHandshake(sessionId, current.host, ws, get);
+          }
+        } else if (msg.type === 'host_key') {
           void confirmHostKey(sessionId, host, msg, get, set);
         } else if (msg.type === 'status') {
           set((state) => ({
@@ -256,6 +343,8 @@ function attachWebSocketSession(
   };
 
   ws.onerror = () => {
+    const current = get().sessions.find((s) => s.sessionId === sessionId);
+    if (!current || current.ws !== ws) return;
     set((state) => ({
       sessions: state.sessions.map((s) =>
         s.sessionId === sessionId
@@ -266,6 +355,8 @@ function attachWebSocketSession(
   };
 
   ws.onclose = () => {
+    const current = get().sessions.find((s) => s.sessionId === sessionId);
+    if (!current || current.ws !== ws) return;
     set((state) => ({
       sessions: state.sessions.map((s) =>
         s.sessionId === sessionId
@@ -277,6 +368,9 @@ function attachWebSocketSession(
           : s
       ),
     }));
+    if (!current.intentionalDisconnect) {
+      scheduleAutoReattach(sessionId, get);
+    }
   };
 }
 
@@ -324,10 +418,19 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
       activeTab: sessionId,
     }));
 
+    import('./useSyncStore')
+      .then(({ useSyncStore }) => useSyncStore.getState().recordRecentHost(host.id))
+      .catch(() => {});
+
     attachWebSocketSession(sessionId, host, ws, get, set);
   },
 
   disconnectSession: (sessionId) => {
+    const existingTimer = reattachTimers.get(sessionId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      reattachTimers.delete(sessionId);
+    }
     const { sessions } = get();
     const current = sessions.find((s) => s.sessionId === sessionId);
     if (!current) return;
@@ -352,6 +455,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
               status: 'disconnected',
               errorMessage: '已主动断开与服务器的连接',
               ws: null,
+              intentionalDisconnect: true,
             }
           : s
       ),
@@ -365,6 +469,11 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
   },
 
   reconnectSession: (sessionId) => {
+    const existingTimer = reattachTimers.get(sessionId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      reattachTimers.delete(sessionId);
+    }
     const { sessions } = get();
     const current = sessions.find((s) => s.sessionId === sessionId);
     if (!current) return;
@@ -398,12 +507,52 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
               status: 'connecting',
               errorMessage: undefined,
               ws,
+              intentionalDisconnect: false,
+              reattachAttempts: 0,
             }
           : s
       ),
     }));
 
-    attachWebSocketSession(sessionId, current.host, ws, get, set);
+    attachWebSocketSession(sessionId, current.host, ws, get, set, 'connect');
+  },
+
+  reattachSession: (sessionId) => {
+    const { sessions } = get();
+    const current = sessions.find((s) => s.sessionId === sessionId);
+    if (!current || current.intentionalDisconnect) return;
+
+    if (current.ws) {
+      try {
+        current.ws.onclose = null;
+        current.ws.onerror = null;
+        current.ws.onmessage = null;
+        current.ws.close();
+      } catch {}
+    }
+
+    const { token } = useAuthStore.getState();
+    if (!token) return;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}/ws/ssh?sessionId=${sessionId}&token=${encodeURIComponent(token)}`;
+    const ws = new WebSocket(wsUrl);
+    ws.binaryType = 'arraybuffer';
+
+    set((state) => ({
+      sessions: state.sessions.map((s) =>
+        s.sessionId === sessionId
+          ? {
+              ...s,
+              status: 'connecting',
+              errorMessage: '正在恢复连接...',
+              ws,
+              reattachAttempts: (s.reattachAttempts ?? 0) + 1,
+            }
+          : s
+      ),
+    }));
+
+    attachWebSocketSession(sessionId, current.host, ws, get, set, 'attach');
   },
 
   syncHostUpdates: (hosts) => {
@@ -439,10 +588,22 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
   },
 
   closeSession: (sessionId) => {
+    const existingTimer = reattachTimers.get(sessionId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      reattachTimers.delete(sessionId);
+    }
     const { sessions, activeSessionId } = get();
     const session = sessions.find((s) => s.sessionId === sessionId);
     if (session && session.ws) {
-      session.ws.close();
+      try {
+        if (session.ws.readyState === WebSocket.OPEN) {
+          session.ws.send(encodeControlMsg({ type: 'disconnect' }));
+        }
+        session.ws.onclose = null;
+        session.ws.onerror = null;
+        session.ws.close(1000, 'Session closed');
+      } catch {}
     }
 
     const remaining = sessions.filter((s) => s.sessionId !== sessionId);
@@ -529,3 +690,70 @@ export const useSessionStore = create<SessionStoreState>((set, get) => ({
     }
   },
 }));
+
+// Background-resilient WebSocket heartbeat & visibility/network auto-reattach
+if (typeof window !== 'undefined') {
+  const HEARTBEAT_INTERVAL_MS = 15000;
+  const PONG_TIMEOUT_MS = 40000;
+
+  const sendPingOrReattach = (probeTimeoutMs?: number) => {
+    const store = useSessionStore.getState();
+    const now = Date.now();
+    for (const s of store.sessions) {
+      if (s.intentionalDisconnect) continue;
+
+      if (s.ws && s.ws.readyState === WebSocket.OPEN) {
+        const lastPong = s.lastPongAt ?? now;
+        const lastPing = s.lastPingAt ?? now;
+        if (lastPing > lastPong && now - lastPong > PONG_TIMEOUT_MS) {
+          store.reattachSession(s.sessionId);
+          continue;
+        }
+        try {
+          s.ws.send(encodeControlMsg({ type: 'ping', ts: now }));
+          useSessionStore.setState((state) => ({
+            sessions: state.sessions.map((item) =>
+              item.sessionId === s.sessionId ? { ...item, lastPingAt: now } : item
+            ),
+          }));
+
+          if (probeTimeoutMs) {
+            setTimeout(() => {
+              const latest = useSessionStore.getState().sessions.find((item) => item.sessionId === s.sessionId);
+              if (!latest || latest.intentionalDisconnect) return;
+              if ((latest.lastPongAt ?? 0) < now) {
+                useSessionStore.getState().reattachSession(s.sessionId);
+              }
+            }, probeTimeoutMs);
+          }
+        } catch {
+          store.reattachSession(s.sessionId);
+        }
+      } else if (s.status !== 'connecting') {
+        store.reattachSession(s.sessionId);
+      }
+    }
+  };
+
+  // Use a Web Worker timer so background tab throttling does not stall WebSocket heartbeats
+  let heartbeatWorker: Worker | null = null;
+  try {
+    const workerCode = `setInterval(() => postMessage('tick'), ${HEARTBEAT_INTERVAL_MS});`;
+    const blob = new Blob([workerCode], { type: 'application/javascript' });
+    const workerUrl = URL.createObjectURL(blob);
+    heartbeatWorker = new Worker(workerUrl);
+    heartbeatWorker.onmessage = () => sendPingOrReattach();
+  } catch {
+    setInterval(() => sendPingOrReattach(), HEARTBEAT_INTERVAL_MS);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      sendPingOrReattach(3000);
+    }
+  });
+
+  window.addEventListener('online', () => {
+    sendPingOrReattach(3000);
+  });
+}

@@ -14,31 +14,46 @@ import {
   Play,
   Search,
   Folder,
-  Layers,
   Download,
   Users,
-  Cpu,
   Upload,
+  Clock,
+  Edit,
+  Trash2,
 } from 'lucide-react';
 
 interface OverviewDashboardProps {
   onOpenHostManager: () => void;
+  onEditHost: (host: DecryptedHost) => void;
   onOpenUserManagement: () => void;
   onOpenSnippets: () => void;
   onInstallPwa?: () => void;
   canInstallPwa?: boolean;
 }
 
+function formatRelativeTime(ts: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return '刚刚';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}分钟前`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}小时前`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 30) return `${diffDay}天前`;
+  return new Date(ts).toLocaleDateString();
+}
+
 export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
   onOpenHostManager,
+  onEditHost,
   onOpenUserManagement,
   onOpenSnippets,
   onInstallPwa,
   canInstallPwa,
 }) => {
   const { user } = useAuthStore();
-  const { hosts, snippets, getHostGroups } = useSyncStore();
-  const { sessions, openSession } = useSessionStore();
+  const { hosts, snippets, recentHosts, clearRecentHosts, getHostGroups } = useSyncStore();
+  const { sessions, openSession, setActiveSession } = useSessionStore();
 
   const [search, setSearch] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
@@ -46,6 +61,16 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
 
   // Compute all groups including custom created ones
   const groups = getHostGroups();
+
+  // Resolve recent hosts against current host list
+  const hostMap = new Map(hosts.map((h) => [h.id, h]));
+  const resolvedRecentHosts = recentHosts
+    .map((entry) => {
+      const host = hostMap.get(entry.hostId);
+      return host ? { host, connectedAt: entry.connectedAt } : null;
+    })
+    .filter((item): item is { host: DecryptedHost; connectedAt: number } => item !== null)
+    .slice(0, 8);
 
   // Filter hosts
   const filteredHosts = hosts.filter((h) => {
@@ -62,6 +87,17 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
 
   const handleConnect = (host: DecryptedHost) => {
     openSession(host);
+  };
+
+  const handleQuickRecentClick = (host: DecryptedHost) => {
+    const active = sessions.find(
+      (s) => s.host.id === host.id && (s.status === 'connected' || s.status === 'connecting')
+    );
+    if (active) {
+      setActiveSession(active.sessionId);
+    } else {
+      openSession(host);
+    }
   };
 
   return (
@@ -180,6 +216,78 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
             <span className="text-[10px] text-fs-textMuted mt-1">AES-256 本地密钥加解密</span>
           </div>
         </div>
+
+        {/* 2.5 Recent Connections Bar */}
+        {resolvedRecentHosts.length > 0 && (
+          <div className="rounded-2xl border border-fs-border bg-fs-surface/70 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Clock className="w-4 h-4 text-fs-info" />
+                <h2 className="text-xs sm:text-sm font-bold text-fs-text">最近连接</h2>
+                <span className="text-[10px] text-fs-textMuted font-mono">
+                  ({resolvedRecentHosts.length})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={clearRecentHosts}
+                className="flex items-center space-x-1 text-[11px] text-fs-textMuted hover:text-fs-danger transition-colors"
+                title="清空最近连接记录"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>清空</span>
+              </button>
+            </div>
+
+            <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+              {resolvedRecentHosts.map(({ host, connectedAt }) => {
+                const isOnline = sessions.some(
+                  (s) => s.host.id === host.id && s.status === 'connected'
+                );
+                return (
+                  <div
+                    key={host.id}
+                    onClick={() => handleQuickRecentClick(host)}
+                    className="group shrink-0 w-48 sm:w-52 rounded-xl border border-fs-border bg-fs-bg/70 hover:bg-fs-hover hover:border-fs-primary/60 p-2.5 cursor-pointer transition-all flex flex-col justify-between"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center space-x-1.5 min-w-0">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            isOnline ? 'bg-fs-accent shadow-sm shadow-fs-accent/50' : 'bg-fs-textMuted/40'
+                          }`}
+                        />
+                        <span className="text-xs font-semibold text-fs-text truncate">
+                          {host.name}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditHost(host);
+                        }}
+                        title="编辑服务器"
+                        className="p-1 rounded text-fs-textMuted hover:text-fs-info hover:bg-fs-surface opacity-70 group-hover:opacity-100 transition-all shrink-0"
+                      >
+                        <Edit className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <div className="text-[11px] font-mono text-fs-textMuted truncate mt-1">
+                      {host.username}@{host.hostname}
+                    </div>
+                    <div className="flex items-center justify-between mt-1.5 text-[10px] text-fs-textMuted/80">
+                      <span>{formatRelativeTime(connectedAt)}</span>
+                      <span className={isOnline ? 'text-fs-accent font-medium' : 'group-hover:text-fs-info'}>
+                        {isOnline ? '切回会话' : '快速连接'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* 3. Server List Section */}
         <div className="space-y-4">
@@ -303,13 +411,32 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
                       <span className="text-[10px] text-fs-textMuted/70">
                         {isOnline ? '🟢 已建立连接' : '双击或点击连接'}
                       </span>
-                      <button
-                        onClick={() => handleConnect(host)}
-                        className="flex items-center space-x-1.5 rounded-xl bg-fs-primary/15 hover:bg-fs-primary text-fs-info hover:text-white px-3 py-1.5 text-xs font-medium transition-colors"
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        <span>连接</span>
-                      </button>
+                      <div className="flex items-center space-x-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditHost(host);
+                          }}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                          title="编辑服务器"
+                          className="flex items-center space-x-1 rounded-xl border border-fs-border bg-fs-bg/60 hover:bg-fs-hover hover:border-fs-info/50 text-fs-textMuted hover:text-fs-info px-2.5 py-1.5 text-xs font-medium transition-colors"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">编辑</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleConnect(host);
+                          }}
+                          className="flex items-center space-x-1.5 rounded-xl bg-fs-primary/15 hover:bg-fs-primary text-fs-info hover:text-white px-3 py-1.5 text-xs font-medium transition-colors"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>连接</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

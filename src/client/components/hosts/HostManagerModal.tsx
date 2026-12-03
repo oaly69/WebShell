@@ -829,6 +829,30 @@ export const HostManagerModal: React.FC<HostManagerModalProps> = ({
                 </div>
               )}
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <div>
+                  <label className="block text-xs text-fs-text mb-1">SSH 心跳保活间隔 (秒，0 为关闭)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={300}
+                    inputMode="numeric"
+                    value={editingHost.keepalive_interval ?? 30}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      setEditingHost({
+                        ...editingHost,
+                        keepalive_interval: Number.isNaN(val) ? 30 : Math.max(0, Math.min(300, val)),
+                      });
+                    }}
+                    className="w-full rounded bg-fs-bg border border-fs-border px-3 py-2 sm:py-1.5 text-base sm:text-xs text-fs-text focus:outline-none focus:border-fs-primary"
+                  />
+                </div>
+                <p className="text-[11px] text-fs-textMuted sm:pt-4 leading-relaxed">
+                  定时向 SSH 服务端发送保活包，防止 NAT/防火墙或空闲超时断连（推荐 15～30 秒）。
+                </p>
+              </div>
+
               <div className="flex justify-end space-x-2 pt-2 pb-1">
                 <button
                   type="button"
