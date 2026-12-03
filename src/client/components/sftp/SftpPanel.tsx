@@ -386,15 +386,15 @@ export const SftpPanel: React.FC<SftpPanelProps> = ({ session, className = '' })
   return (
     <div className={`flex h-full w-full flex-col bg-fs-surface select-none overflow-hidden ${className}`}>
       {/* 1. Header Tab & Action Toolbar (FinalShell Style) */}
-      <div className="flex h-8 items-center justify-between border-b border-fs-border px-2.5 bg-fs-bg/60 text-xs shrink-0">
+      <div className="flex h-8 items-center justify-between border-b border-fs-border px-2 sm:px-2.5 bg-fs-bg/60 text-xs shrink-0 gap-1">
         {/* Left: Tab Title & Navigation Controls */}
-        <div className="flex items-center space-x-1 flex-1 mr-2 overflow-hidden">
-          <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded font-semibold text-fs-text shrink-0">
+        <div className="flex items-center space-x-1 flex-1 min-w-0 overflow-hidden">
+          <div className="hidden sm:flex items-center space-x-1.5 px-2 py-0.5 rounded font-semibold text-fs-text shrink-0">
             <Folder className="w-3.5 h-3.5 text-fs-accent" />
-            <span className="hidden sm:inline">文件 (SFTP)</span>
+            <span>文件 (SFTP)</span>
           </div>
 
-          <div className="h-3.5 w-px bg-fs-border shrink-0 mx-1" />
+          <div className="hidden sm:block h-3.5 w-px bg-fs-border shrink-0 mx-1" />
 
           {/* Navigation Buttons: Back / Up / Home */}
           <button
@@ -415,7 +415,7 @@ export const SftpPanel: React.FC<SftpPanelProps> = ({ session, className = '' })
           </button>
 
           {/* Path Address Input (Press Enter to navigate) */}
-          <form onSubmit={handlePathSubmit} className="flex-1 min-w-[120px] max-w-md">
+          <form onSubmit={handlePathSubmit} className="flex-1 min-w-0 max-w-md">
             <input
               type="text"
               value={pathInput}
@@ -427,7 +427,7 @@ export const SftpPanel: React.FC<SftpPanelProps> = ({ session, className = '' })
           </form>
 
           {editorLoading && (
-            <span className="text-[11px] text-fs-info animate-pulse shrink-0 hidden sm:inline flex items-center space-x-1">
+            <span className="text-[11px] text-fs-info animate-pulse shrink-0 hidden sm:inline-flex items-center space-x-1">
               <Loader2 className="w-3 h-3 animate-spin inline" />
               <span>正在读取文件...</span>
             </span>
@@ -435,7 +435,7 @@ export const SftpPanel: React.FC<SftpPanelProps> = ({ session, className = '' })
         </div>
 
         {/* Right Action Buttons */}
-        <div className="flex items-center space-x-1 shrink-0">
+        <div className="flex items-center space-x-0.5 sm:space-x-1 shrink-0">
           <input
             ref={fileInputRef}
             type="file"
@@ -446,15 +446,15 @@ export const SftpPanel: React.FC<SftpPanelProps> = ({ session, className = '' })
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
             title="上传文件到当前目录"
-            className="flex items-center space-x-1 px-2 py-1 rounded hover:bg-fs-hover text-fs-text text-[11px] disabled:opacity-50 transition-colors"
+            className="flex items-center space-x-1 p-1.5 sm:px-2 sm:py-1 rounded hover:bg-fs-hover text-fs-text text-[11px] disabled:opacity-50 transition-colors whitespace-nowrap"
           >
             <Upload className={`w-3.5 h-3.5 text-fs-info ${uploading ? 'animate-bounce' : ''}`} />
-            <span>{uploading ? '上传中...' : '上传'}</span>
+            <span className="hidden sm:inline">{uploading ? '上传中...' : '上传'}</span>
           </button>
           <button
             onClick={handleCreateFile}
             title="新建文件"
-            className="flex items-center space-x-1 px-2 py-1 rounded hover:bg-fs-hover text-fs-text text-[11px] transition-colors"
+            className="flex items-center space-x-1 p-1.5 sm:px-2 sm:py-1 rounded hover:bg-fs-hover text-fs-text text-[11px] transition-colors whitespace-nowrap"
           >
             <FilePlus className="w-3.5 h-3.5 text-fs-info" />
             <span className="hidden sm:inline">新建文件</span>
@@ -462,7 +462,7 @@ export const SftpPanel: React.FC<SftpPanelProps> = ({ session, className = '' })
           <button
             onClick={handleCreateFolder}
             title="新建文件夹"
-            className="flex items-center space-x-1 px-2 py-1 rounded hover:bg-fs-hover text-fs-text text-[11px] transition-colors"
+            className="flex items-center space-x-1 p-1.5 sm:px-2 sm:py-1 rounded hover:bg-fs-hover text-fs-text text-[11px] transition-colors whitespace-nowrap"
           >
             <FolderPlus className="w-3.5 h-3.5 text-fs-accent" />
             <span className="hidden sm:inline">新建目录</span>
@@ -485,14 +485,14 @@ export const SftpPanel: React.FC<SftpPanelProps> = ({ session, className = '' })
       )}
 
       {/* 2. File Table */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden">
         <table className="w-full text-[11px] text-left">
           <thead className="sticky top-0 bg-fs-surface text-fs-textMuted border-b border-fs-border z-10">
             <tr>
-              <th className="py-1 px-3">文件名</th>
-              <th className="py-1 px-3 w-24">大小</th>
-              <th className="py-1 px-3 w-24">权限</th>
-              <th className="py-1 px-3 w-32 text-right">操作</th>
+              <th className="py-1 px-2.5 sm:px-3">文件名</th>
+              <th className="py-1 px-2 sm:px-3 w-16 sm:w-24 whitespace-nowrap">大小</th>
+              <th className="hidden sm:table-cell py-1 px-3 w-24 whitespace-nowrap">权限</th>
+              <th className="py-1 px-2.5 sm:px-3 text-right whitespace-nowrap">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-fs-border/40 text-fs-text">
@@ -513,70 +513,74 @@ export const SftpPanel: React.FC<SftpPanelProps> = ({ session, className = '' })
                     onDoubleClick={() => handleEntryDoubleClick(entry)}
                     className="hover:bg-fs-hover/80 cursor-pointer transition-colors group"
                   >
-                    <td className="py-1.5 px-3 flex items-center space-x-2 truncate">
-                      {entry.isDirectory ? (
-                        <Folder className="w-4 h-4 text-fs-warning shrink-0" />
-                      ) : (
-                        <FileCode className="w-4 h-4 text-fs-info shrink-0" />
-                      )}
-                      <span className="truncate font-mono">{entry.name}</span>
+                    <td className="py-1.5 px-2.5 sm:px-3 max-w-[140px] sm:max-w-none">
+                      <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
+                        {entry.isDirectory ? (
+                          <Folder className="w-4 h-4 text-fs-warning shrink-0" />
+                        ) : (
+                          <FileCode className="w-4 h-4 text-fs-info shrink-0" />
+                        )}
+                        <span className="truncate font-mono">{entry.name}</span>
+                      </div>
                     </td>
-                    <td className="py-1.5 px-3 font-mono text-fs-textMuted">
+                    <td className="py-1.5 px-2 sm:px-3 font-mono text-fs-textMuted whitespace-nowrap">
                       {entry.isDirectory ? '-' : formatFileSize(entry.size)}
                     </td>
-                    <td className="py-1.5 px-3 font-mono text-fs-textMuted">
+                    <td className="hidden sm:table-cell py-1.5 px-3 font-mono text-fs-textMuted whitespace-nowrap">
                       {entry.permissions || '-'}
                     </td>
-                    <td className="py-1.5 px-3 text-right space-x-1 shrink-0">
-                      {!entry.isDirectory && (
-                        <>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditor(entry.path);
-                            }}
-                            title="在线编辑"
-                            className="p-1 rounded hover:bg-fs-active text-fs-textMuted hover:text-fs-info"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDownload(entry);
-                            }}
-                            disabled={isDownloading}
-                            title="下载文件"
-                            className="p-1 rounded hover:bg-fs-active text-fs-textMuted hover:text-fs-accent disabled:opacity-50"
-                          >
-                            {isDownloading ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-fs-accent" />
-                            ) : (
-                              <Download className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </>
-                      )}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRename(entry);
-                        }}
-                        title="重命名"
-                        className="p-1 rounded hover:bg-fs-active text-fs-textMuted hover:text-fs-warning"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDelete(entry.path, entry.isDirectory);
-                        }}
-                        title="删除"
-                        className="p-1 rounded hover:bg-fs-active text-fs-textMuted hover:text-fs-danger"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                    <td className="py-1.5 px-2 sm:px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center space-x-0.5 sm:space-x-1">
+                        {!entry.isDirectory && (
+                          <>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditor(entry.path);
+                              }}
+                              title="在线编辑"
+                              className="p-1 rounded hover:bg-fs-active text-fs-textMuted hover:text-fs-info"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDownload(entry);
+                              }}
+                              disabled={isDownloading}
+                              title="下载文件"
+                              className="p-1 rounded hover:bg-fs-active text-fs-textMuted hover:text-fs-accent disabled:opacity-50"
+                            >
+                              {isDownloading ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-fs-accent" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </>
+                        )}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRename(entry);
+                          }}
+                          title="重命名"
+                          className="p-1 rounded hover:bg-fs-active text-fs-textMuted hover:text-fs-warning"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDelete(entry.path, entry.isDirectory);
+                          }}
+                          title="删除"
+                          className="p-1 rounded hover:bg-fs-active text-fs-textMuted hover:text-fs-danger"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

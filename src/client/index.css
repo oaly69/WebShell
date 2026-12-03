@@ -64,3 +64,25 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--fs-text-muted));
 }
+
+/* Narrow portrait mobile: gently scale UI proportions when space is tight */
+@media (max-width: 420px) {
+  html {
+    font-size: clamp(13.5px, 3.6vw, 16px);
+  }
+}
+
+/* Hide scrollbars on horizontal single-row toolbars/pills */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Safe-area inset support for notched/home-bar mobile devices */
+.pb-safe {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));
+}
+

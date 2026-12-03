@@ -24,7 +24,7 @@ export const MobileKeyBar: React.FC = () => {
   ];
 
   return (
-    <div className="flex sm:hidden h-10 w-full items-center space-x-1.5 overflow-x-auto border-t border-fs-border bg-fs-surface px-2 scrollbar-none shrink-0 select-none">
+    <div className="flex sm:hidden min-h-9 pb-safe pt-1 w-full items-center space-x-1.5 overflow-x-auto border-t border-fs-border bg-fs-surface px-2 scrollbar-none shrink-0 select-none">
       {keys.map((k, idx) => (
         <button
           key={idx}

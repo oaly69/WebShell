@@ -59,10 +59,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="relative flex h-11 w-full items-center justify-between border-b border-fs-border bg-fs-surface px-2 sm:px-3 select-none shrink-0 z-30 transition-colors">
       {/* Left: Brand + Overview + Multi-Tab Bar (FinalShell Style) */}
-      <div className="flex items-center space-x-1.5 overflow-x-auto scrollbar-none pr-2">
+      <div className="flex flex-1 min-w-0 items-center space-x-1 sm:space-x-1.5 overflow-x-auto scrollbar-none pr-1.5 sm:pr-2">
         <div
           onClick={onOpenOverview}
-          className="flex items-center space-x-1.5 px-2 py-1 text-xs font-bold text-fs-text tracking-wide shrink-0 cursor-pointer"
+          className="flex items-center space-x-1.5 px-1.5 sm:px-2 py-1 text-xs font-bold text-fs-text tracking-wide shrink-0 cursor-pointer"
         >
           <Terminal className="w-4 h-4 text-fs-info" />
           <span className="hidden sm:inline font-bold">FinalShell</span>
@@ -71,26 +71,26 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* 1. Permanent Overview Tab */}
         <button
           onClick={onOpenOverview}
-          className={`flex items-center space-x-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors shrink-0 ${
+          className={`flex items-center space-x-1 sm:space-x-1.5 rounded-lg px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium transition-colors shrink-0 whitespace-nowrap ${
             isOverviewActive
               ? 'bg-fs-bg text-fs-text font-semibold border-t-2 border-fs-primary shadow-inner'
               : 'text-fs-textMuted hover:bg-fs-hover hover:text-fs-text'
           }`}
         >
-          <LayoutDashboard className="w-3.5 h-3.5 text-fs-info" />
+          <LayoutDashboard className="w-3.5 h-3.5 text-fs-info shrink-0" />
           <span>概览</span>
         </button>
 
         <button
           onClick={onOpenHostManager}
           title="管理主机连接"
-          className="hidden md:flex items-center space-x-1 rounded-lg bg-fs-hover hover:bg-fs-active px-2.5 py-1 text-xs text-fs-text transition-colors shrink-0"
+          className="hidden md:flex items-center space-x-1 rounded-lg bg-fs-hover hover:bg-fs-active px-2.5 py-1 text-xs text-fs-text transition-colors shrink-0 whitespace-nowrap"
         >
           <Server className="w-3.5 h-3.5 text-fs-accent" />
           <span>服务器</span>
         </button>
 
-        <div className="h-4 w-px bg-fs-border shrink-0 mx-1" />
+        <div className="h-4 w-px bg-fs-border shrink-0 mx-0.5 sm:mx-1" />
 
         {/* Dynamic Terminal Tabs */}
         {sessions.map((session) => {
@@ -101,7 +101,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div
               key={session.sessionId}
               onClick={() => setActiveSession(session.sessionId)}
-              className={`group flex items-center space-x-2 rounded-lg px-2.5 py-1 text-xs cursor-pointer transition-colors shrink-0 max-w-[140px] sm:max-w-[180px] ${
+              className={`group flex items-center space-x-1.5 sm:space-x-2 rounded-lg px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs cursor-pointer transition-colors shrink-0 max-w-[110px] sm:max-w-[180px] whitespace-nowrap ${
                 isActive
                   ? 'bg-fs-bg text-fs-text font-semibold border-t-2 border-fs-primary shadow-inner'
                   : 'text-fs-textMuted hover:bg-fs-hover hover:text-fs-text'
@@ -122,7 +122,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   e.stopPropagation();
                   closeSession(session.sessionId);
                 }}
-                className="opacity-60 group-hover:opacity-100 hover:text-fs-danger p-0.5 rounded transition-opacity"
+                aria-label="关闭标签"
+                className="opacity-70 group-hover:opacity-100 hover:text-fs-danger p-0.5 rounded transition-opacity shrink-0"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -134,6 +135,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <button
           onClick={onOpenHostManager}
           title="新建/打开服务器连接 (+)"
+          aria-label="新建服务器连接"
           className="flex items-center justify-center w-6 h-6 rounded-lg hover:bg-fs-hover text-fs-textMuted hover:text-fs-text transition-colors shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -253,41 +255,59 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile Dropdown Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="sm:hidden absolute top-11 right-2 w-52 rounded-2xl border border-fs-border bg-fs-surface p-2 shadow-2xl flex flex-col space-y-1 z-50">
-          <div className="px-3 py-1.5 text-xs font-semibold text-fs-text border-b border-fs-border/60">
-            {user?.username} ({user?.role === 'admin' ? '管理员' : '成员'})
-          </div>
+        <>
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="sm:hidden fixed inset-0 z-40"
+          />
+          <div className="sm:hidden absolute top-11 right-2 w-52 max-h-[calc(100dvh-3.5rem)] overflow-y-auto rounded-2xl border border-fs-border bg-fs-surface p-2 shadow-2xl flex flex-col space-y-1 z-50">
+            <div className="px-3 py-1.5 text-xs font-semibold text-fs-text border-b border-fs-border/60 truncate">
+              {user?.username} ({user?.role === 'admin' ? '管理员' : '成员'})
+            </div>
 
-          <button
-            onClick={() => {
-              toggleTheme();
-              setMobileMenuOpen(false);
-            }}
-            className="flex items-center space-x-2 px-3 py-2 rounded-xl text-xs text-fs-text hover:bg-fs-hover text-left"
-          >
-            {theme === 'dark' ? (
-              <>
-                <Sun className="w-4 h-4 text-fs-warning" />
-                <span>切换为白天模式</span>
-              </>
-            ) : (
-              <>
-                <Moon className="w-4 h-4 text-fs-primary" />
-                <span>切换为黑夜模式</span>
-              </>
-            )}
-          </button>
+            <button
+              onClick={() => {
+                setBroadcastMode(!isBroadcastMode);
+                setMobileMenuOpen(false);
+              }}
+              className={`flex items-center space-x-2 px-3 py-2 rounded-xl text-xs text-left ${
+                isBroadcastMode ? 'bg-fs-danger/15 text-fs-danger font-medium' : 'text-fs-text hover:bg-fs-hover'
+              }`}
+            >
+              <Radio className="w-4 h-4" />
+              <span>{isBroadcastMode ? '关闭多机广播' : '开启多机广播'}</span>
+            </button>
 
-          <button
-            onClick={() => {
-              onOpenHostManager();
-              setMobileMenuOpen(false);
-            }}
-            className="flex items-center space-x-2 px-3 py-2 rounded-xl text-xs text-fs-text hover:bg-fs-hover text-left"
-          >
-            <Server className="w-4 h-4 text-fs-accent" />
-            <span>服务器列表</span>
-          </button>
+            <button
+              onClick={() => {
+                toggleTheme();
+                setMobileMenuOpen(false);
+              }}
+              className="flex items-center space-x-2 px-3 py-2 rounded-xl text-xs text-fs-text hover:bg-fs-hover text-left"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="w-4 h-4 text-fs-warning" />
+                  <span>切换为白天模式</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-4 h-4 text-fs-primary" />
+                  <span>切换为黑夜模式</span>
+                </>
+              )}
+            </button>
+
+            <button
+              onClick={() => {
+                onOpenHostManager();
+                setMobileMenuOpen(false);
+              }}
+              className="flex items-center space-x-2 px-3 py-2 rounded-xl text-xs text-fs-text hover:bg-fs-hover text-left"
+            >
+              <Server className="w-4 h-4 text-fs-accent" />
+              <span>服务器列表</span>
+            </button>
 
           <button
             onClick={() => {
@@ -339,6 +359,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>退出登录</span>
           </button>
         </div>
+        </>
       )}
     </header>
   );

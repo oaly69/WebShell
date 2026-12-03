@@ -833,35 +833,36 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
       </div>
 
       {/* 3. FinalShell Signature Bottom Action / Command Bar (图2 复刻条) */}
-      <div className="relative flex h-8 items-center border-t border-fs-border bg-fs-surface px-2 text-xs shrink-0 select-none z-20">
+      <div className="relative flex h-8 items-center border-t border-fs-border bg-fs-surface px-1.5 sm:px-2 text-xs shrink-0 select-none z-20 gap-1 sm:gap-2">
         {/* Left Command Input Field */}
-        <div className="relative flex-1 mr-2 flex items-center">
+        <div className="relative flex-1 min-w-[72px] flex items-center">
           <input
             ref={cmdInputRef}
             type="text"
             value={cmdInput}
             onChange={(e) => setCmdInput(e.target.value)}
             onKeyDown={handleInputKeyDown}
-            placeholder="命令输入 ( 双击Ctrl切换,Alt历史,Tab路径/命令,Esc关闭窗口 )"
-            className="w-full rounded-md bg-fs-bg/80 border border-fs-border/80 hover:border-fs-border focus:border-fs-primary px-2.5 py-1 text-xs text-fs-text placeholder-fs-textMuted/60 focus:outline-none transition-colors font-mono"
+            placeholder="输入命令..."
+            title="命令输入 ( 双击Ctrl切换,Alt历史,Tab路径/命令,Esc关闭窗口 )"
+            className="w-full rounded-md bg-fs-bg/80 border border-fs-border/80 hover:border-fs-border focus:border-fs-primary px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs text-fs-text placeholder-fs-textMuted/60 focus:outline-none transition-colors font-mono"
           />
         </div>
 
         {/* Right Toolbar Buttons */}
-        <div className="flex items-center space-x-1 text-fs-textMuted">
+        <div className="flex items-center space-x-0.5 sm:space-x-1 text-fs-textMuted shrink-0">
           {/* Push Current SFTP Directory to SSH */}
           <button
             onClick={handlePushSftpDir}
             disabled={session.status !== 'connected'}
             title={`将当前文件目录 (${session.sftpPath || '/'}) 推送到 SSH 命令目录 (cd)`}
-            className={`flex items-center space-x-1 px-2 py-0.5 rounded border text-[11px] font-medium transition-colors ${
+            className={`flex items-center space-x-1 px-1.5 sm:px-2 py-0.5 rounded border text-[11px] font-medium transition-colors whitespace-nowrap ${
               session.status === 'connected'
                 ? 'bg-fs-bg/60 border-fs-border hover:bg-fs-hover hover:text-fs-text'
                 : 'bg-fs-bg/30 border-fs-border/50 text-fs-textMuted/50 cursor-not-allowed'
             }`}
           >
-            <FolderInput className="w-3 h-3" />
-            <span>同步目录</span>
+            <FolderInput className="w-3 h-3 shrink-0" />
+            <span className="hidden sm:inline">同步目录</span>
           </button>
 
           {/* History Button */}
@@ -873,7 +874,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
                 setIsSettingsOpen(false);
               }}
               title="查看执行历史"
-              className={`px-2 py-0.5 rounded border text-[11px] font-medium transition-colors ${
+              className={`px-1.5 sm:px-2 py-0.5 rounded border text-[11px] font-medium transition-colors whitespace-nowrap ${
                 isHistoryOpen
                   ? 'bg-fs-primary text-white border-fs-primary'
                   : 'bg-fs-bg/60 border-fs-border hover:bg-fs-hover hover:text-fs-text'
@@ -925,7 +926,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
                 setIsSettingsOpen(false);
               }}
               title="命令输入选项"
-              className={`px-2 py-0.5 rounded border text-[11px] font-medium transition-colors ${
+              className={`px-1.5 sm:px-2 py-0.5 rounded border text-[11px] font-medium transition-colors whitespace-nowrap ${
                 isOptionsOpen
                   ? 'bg-fs-primary text-white border-fs-primary'
                   : 'bg-fs-bg/60 border-fs-border hover:bg-fs-hover hover:text-fs-text'
@@ -1087,7 +1088,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
               }, 50);
             }}
             title={session.isSftpOpen ? '最大化终端 (隐藏下方面板)' : '还原下方面板'}
-            className="p-1 rounded hover:bg-fs-hover hover:text-fs-text transition-colors"
+            className="hidden lg:inline-flex p-1 rounded hover:bg-fs-hover hover:text-fs-text transition-colors"
           >
             {session.isSftpOpen ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
           </button>

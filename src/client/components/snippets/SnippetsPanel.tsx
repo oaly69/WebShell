@@ -209,21 +209,21 @@ export const SnippetsPanel: React.FC<SnippetsPanelProps> = ({ session, className
             return (
               <div
                 key={snippet.id}
-                className="group flex items-center justify-between p-2 rounded-lg hover:bg-fs-hover/70 transition-colors"
+                className="group flex items-center justify-between p-2 rounded-lg hover:bg-fs-hover/70 transition-colors gap-2"
               >
-                <div className="flex flex-col min-w-0 flex-1 mr-3">
-                  <div className="flex items-center space-x-2 mb-1">
+                <div className="flex flex-col min-w-0 flex-1">
+                  <div className="flex items-center space-x-1.5 sm:space-x-2 mb-1 min-w-0">
                     <span className="text-xs font-medium text-fs-text truncate">{snippet.title}</span>
-                    <span className="rounded bg-fs-bg border border-fs-border px-1.5 py-0.2 text-[10px] text-fs-textMuted">
+                    <span className="rounded bg-fs-bg border border-fs-border px-1.5 py-0.2 text-[10px] text-fs-textMuted shrink-0 whitespace-nowrap">
                       {snippet.category}
                     </span>
                     {snippet.auto_enter === 1 ? (
-                      <span className="flex items-center text-[10px] text-fs-accent/80" title="执行后自动回车">
+                      <span className="hidden sm:flex items-center text-[10px] text-fs-accent/80 shrink-0 whitespace-nowrap" title="执行后自动回车">
                         <CornerDownLeft className="w-2.5 h-2.5 mr-0.5" />
                         <span>自动回车</span>
                       </span>
                     ) : (
-                      <span className="text-[10px] text-fs-textMuted/60" title="仅填入命令，不自动执行">
+                      <span className="hidden sm:inline text-[10px] text-fs-textMuted/60 shrink-0 whitespace-nowrap" title="仅填入命令，不自动执行">
                         仅填入
                       </span>
                     )}
@@ -233,11 +233,11 @@ export const SnippetsPanel: React.FC<SnippetsPanelProps> = ({ session, className
                   </div>
                 </div>
 
-                <div className="flex items-center space-x-1 shrink-0">
+                <div className="flex items-center space-x-0.5 sm:space-x-1 shrink-0">
                   <button
                     onClick={() => handleRun(snippet)}
                     title={isBroadcastMode ? '广播执行' : '发送至终端执行'}
-                    className={`flex items-center space-x-1 px-2.5 py-1 rounded text-xs font-medium transition-all ${
+                    className={`flex items-center space-x-1 px-2 sm:px-2.5 py-1 rounded text-[11px] sm:text-xs font-medium transition-all whitespace-nowrap ${
                       isJustRan
                         ? 'bg-fs-accent text-white scale-105'
                         : 'bg-fs-primary/20 text-fs-info hover:bg-fs-primary hover:text-white'

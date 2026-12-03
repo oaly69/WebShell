@@ -73,7 +73,7 @@ export const App: React.FC = () => {
   const isOverview = activeTab === 'overview' || !activeSession || sessions.length === 0;
 
   return (
-    <div className="flex h-screen w-screen flex-col bg-fs-bg text-fs-text overflow-hidden select-none">
+    <div className="flex h-dvh w-dvw flex-col bg-fs-bg text-fs-text overflow-hidden select-none">
       {/* 1. Login & Admin Initialization Modal */}
       <AuthModal />
 

@@ -268,52 +268,52 @@ export const SessionWorkspace: React.FC<SessionWorkspaceProps> = ({ session, isV
         /* MOBILE LAYOUT (Single TerminalTab instance) */
         <div className="flex flex-1 flex-col h-full w-full overflow-hidden">
           {/* Mobile View Switcher Tab Bar */}
-          <div className="flex h-9 items-center justify-around border-b border-fs-border bg-fs-surface px-1 text-xs shrink-0">
+          <div className="flex h-9 items-center justify-around border-b border-fs-border bg-fs-surface px-1 text-[11px] sm:text-xs shrink-0 overflow-x-auto scrollbar-none">
             <button
               onClick={() => setMobileActiveView('terminal')}
-              className={`flex items-center space-x-1 py-1 px-2.5 rounded-lg transition-colors ${
+              className={`flex items-center space-x-1 py-1 px-2 sm:px-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 mobileActiveView === 'terminal'
                   ? 'bg-fs-primary text-white font-medium'
                   : 'text-fs-textMuted hover:text-fs-text'
               }`}
             >
-              <Terminal className="w-3.5 h-3.5" />
+              <Terminal className="w-3.5 h-3.5 shrink-0" />
               <span>终端</span>
             </button>
 
             <button
               onClick={() => setMobileActiveView('monitor')}
-              className={`flex items-center space-x-1 py-1 px-2.5 rounded-lg transition-colors ${
+              className={`flex items-center space-x-1 py-1 px-2 sm:px-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 mobileActiveView === 'monitor'
                   ? 'bg-fs-primary text-white font-medium'
                   : 'text-fs-textMuted hover:text-fs-text'
               }`}
             >
-              <Activity className="w-3.5 h-3.5" />
+              <Activity className="w-3.5 h-3.5 shrink-0" />
               <span>监控</span>
             </button>
 
             <button
               onClick={() => setMobileActiveView('sftp')}
-              className={`flex items-center space-x-1 py-1 px-2.5 rounded-lg transition-colors ${
+              className={`flex items-center space-x-1 py-1 px-2 sm:px-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 mobileActiveView === 'sftp'
                   ? 'bg-fs-primary text-white font-medium'
                   : 'text-fs-textMuted hover:text-fs-text'
               }`}
             >
-              <FolderOpen className="w-3.5 h-3.5" />
+              <FolderOpen className="w-3.5 h-3.5 shrink-0" />
               <span>SFTP</span>
             </button>
 
             <button
               onClick={() => setMobileActiveView('snippets')}
-              className={`flex items-center space-x-1 py-1 px-2.5 rounded-lg transition-colors ${
+              className={`flex items-center space-x-1 py-1 px-2 sm:px-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 mobileActiveView === 'snippets'
                   ? 'bg-fs-primary text-white font-medium'
                   : 'text-fs-textMuted hover:text-fs-text'
               }`}
             >
-              <Code2 className="w-3.5 h-3.5" />
+              <Code2 className="w-3.5 h-3.5 shrink-0" />
               <span>快捷命令</span>
             </button>
           </div>
