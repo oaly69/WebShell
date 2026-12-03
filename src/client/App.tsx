@@ -25,6 +25,9 @@ export const App: React.FC = () => {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [canInstallPwa, setCanInstallPwa] = useState(false);
 
+  // Mobile IME / Virtual Keyboard visualViewport tracking
+  const [viewportMetrics, setViewportMetrics] = useState<{ height: number; offsetTop: number } | null>(null);
+
   useEffect(() => {
     checkAuthStatus();
 
@@ -41,10 +44,36 @@ export const App: React.FC = () => {
       setIsHostManagerOpen(true);
     };
 
+    const vv = window.visualViewport;
+    const updateViewport = () => {
+      if (!vv) return;
+      // Keep page scroll pinned at 0 so iOS Safari doesn't push the header off-screen
+      if (window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+      setViewportMetrics({
+        height: Math.round(vv.height),
+        offsetTop: Math.round(vv.offsetTop),
+      });
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('terminal-refit'));
+      });
+    };
+
+    if (vv) {
+      updateViewport();
+      vv.addEventListener('resize', updateViewport);
+      vv.addEventListener('scroll', updateViewport);
+    }
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('open-snippets', handleOpenSnippets);
     window.addEventListener('open-edit-host', handleOpenEditHost);
     return () => {
+      if (vv) {
+        vv.removeEventListener('resize', updateViewport);
+        vv.removeEventListener('scroll', updateViewport);
+      }
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('open-snippets', handleOpenSnippets);
       window.removeEventListener('open-edit-host', handleOpenEditHost);
@@ -73,7 +102,17 @@ export const App: React.FC = () => {
   const isOverview = activeTab === 'overview' || !activeSession || sessions.length === 0;
 
   return (
-    <div className="flex h-dvh w-dvw flex-col bg-fs-bg text-fs-text overflow-hidden select-none">
+    <div
+      style={
+        viewportMetrics
+          ? {
+              height: `${viewportMetrics.height}px`,
+              transform: viewportMetrics.offsetTop > 0 ? `translateY(${viewportMetrics.offsetTop}px)` : undefined,
+            }
+          : undefined
+      }
+      className="flex h-dvh w-dvw flex-col bg-fs-bg text-fs-text overflow-hidden select-none"
+    >
       {/* 1. Login & Admin Initialization Modal */}
       <AuthModal />
 

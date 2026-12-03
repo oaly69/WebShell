@@ -197,6 +197,30 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
     const s = localStorage.getItem('fs_terminal_fontsize');
     return s ? parseInt(s, 10) : 13;
   });
+  const [isImeOpen, setIsImeOpen] = useState(false);
+  const isImeOpenRef = useRef(isImeOpen);
+  isImeOpenRef.current = isImeOpen;
+
+  // Detect mobile soft keyboard (IME) via visualViewport
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const checkIme = () => {
+      const keyboardHeight = window.innerHeight - vv.height;
+      const open = keyboardHeight > 120;
+      setIsImeOpen((prev) => {
+        if (prev !== open) {
+          requestAnimationFrame(() => {
+            window.dispatchEvent(new Event('terminal-refit'));
+          });
+        }
+        return open;
+      });
+    };
+    checkIme();
+    vv.addEventListener('resize', checkIme);
+    return () => vv.removeEventListener('resize', checkIme);
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -323,7 +347,12 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
         return;
       }
       try {
+        const buf = termRef.current.buffer.active;
+        const wasNearBottom = buf.baseY - buf.viewportY <= 2;
         fitAddonRef.current.fit();
+        if (isImeOpenRef.current || wasNearBottom) {
+          termRef.current.scrollToBottom();
+        }
         const cols = termRef.current.cols;
         const rows = termRef.current.rows;
         const ws = useSessionStore.getState().sessions.find((s) => s.sessionId === session.sessionId)?.ws || sessionRef.current.ws;
@@ -335,6 +364,70 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
 
     window.addEventListener('resize', handleRefit);
     window.addEventListener('terminal-refit', handleRefit);
+
+    // Auto-scroll terminal when dragging mouse selection outside container/viewport
+    let isDraggingSelection = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let autoScrollTimer: ReturnType<typeof setInterval> | null = null;
+    const termEl = containerRef.current;
+
+    const stopAutoScroll = () => {
+      isDraggingSelection = false;
+      if (autoScrollTimer) {
+        clearInterval(autoScrollTimer);
+        autoScrollTimer = null;
+      }
+    };
+
+    const handleDragMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      isDraggingSelection = true;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+      if (!autoScrollTimer) {
+        autoScrollTimer = setInterval(() => {
+          if (!isDraggingSelection || !containerRef.current || !termRef.current) return;
+          const rect = containerRef.current.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+
+          let scrollDelta = 0;
+          let targetY = lastPointerY;
+          if (lastPointerY < rect.top) {
+            scrollDelta = -Math.min(6, Math.max(1, Math.ceil((rect.top - lastPointerY) / 18)));
+            targetY = rect.top + 2;
+          } else if (lastPointerY > rect.bottom) {
+            scrollDelta = Math.min(6, Math.max(1, Math.ceil((lastPointerY - rect.bottom) / 18)));
+            targetY = rect.bottom - 2;
+          }
+
+          if (scrollDelta !== 0) {
+            termRef.current.scrollLines(scrollDelta);
+            const clampedX = Math.max(rect.left + 2, Math.min(rect.right - 2, lastPointerX));
+            document.dispatchEvent(
+              new MouseEvent('mousemove', {
+                bubbles: true,
+                cancelable: true,
+                clientX: clampedX,
+                clientY: targetY,
+                buttons: 1,
+              })
+            );
+          }
+        }, 50);
+      }
+    };
+
+    const handleDragMouseMove = (e: MouseEvent) => {
+      if (!isDraggingSelection || !e.isTrusted) return;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+    };
+
+    termEl.addEventListener('mousedown', handleDragMouseDown);
+    window.addEventListener('mousemove', handleDragMouseMove);
+    window.addEventListener('mouseup', stopAutoScroll);
+    window.addEventListener('blur', stopAutoScroll);
 
     // Register incoming PTY callback
     const onPtyData = (data: Uint8Array) => {
@@ -370,6 +463,11 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
 
     return () => {
       if (copyTimer) clearTimeout(copyTimer);
+      stopAutoScroll();
+      termEl.removeEventListener('mousedown', handleDragMouseDown);
+      window.removeEventListener('mousemove', handleDragMouseMove);
+      window.removeEventListener('mouseup', stopAutoScroll);
+      window.removeEventListener('blur', stopAutoScroll);
       window.removeEventListener('resize', handleRefit);
       window.removeEventListener('terminal-refit', handleRefit);
       onDataDisposable.dispose();
@@ -707,8 +805,11 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
 
       {/* 2. Terminal Canvas Container */}
       <div
-        className="relative flex-1 min-h-0 w-full overflow-hidden cursor-text select-text pt-2 px-2 pb-7"
-        style={{ backgroundColor: getXtermTheme(theme).background }}
+        className="relative flex-1 min-h-0 w-full overflow-hidden cursor-text select-text pt-2 px-2 transition-[padding] duration-150"
+        style={{
+          backgroundColor: getXtermTheme(theme).background,
+          paddingBottom: isImeOpen ? '16px' : 'clamp(64px, 24dvh, 220px)',
+        }}
         onClick={focusTerminal}
       >
         <div
