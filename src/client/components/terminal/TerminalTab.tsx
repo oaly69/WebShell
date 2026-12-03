@@ -45,7 +45,7 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
     textarea.style.top = '0';
     textarea.style.opacity = '0';
     document.body.appendChild(textarea);
-    textarea.focus();
+    textarea.focus({ preventScroll: true });
     textarea.select();
     textarea.setSelectionRange(0, textarea.value.length);
     const ok = document.execCommand('copy');
@@ -185,7 +185,32 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
   const [hasSelection, setHasSelection] = useState(false);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectBufferText, setSelectBufferText] = useState('');
+  const [selectModeHasSelection, setSelectModeHasSelection] = useState(false);
+  const [copiedModeLabel, setCopiedModeLabel] = useState<string | null>(null);
+  const cachedSelectModeTextRef = useRef('');
   const selectPreRef = useRef<HTMLPreElement>(null);
+
+  useEffect(() => {
+    if (!isSelectMode) {
+      setSelectModeHasSelection(false);
+      setCopiedModeLabel(null);
+      cachedSelectModeTextRef.current = '';
+      return;
+    }
+    const handleSelectionChange = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || !selectPreRef.current) return;
+      const anchorInPre = selectPreRef.current.contains(sel.anchorNode);
+      const focusInPre = selectPreRef.current.contains(sel.focusNode);
+      if (anchorInPre || focusInPre) {
+        const text = sel.toString();
+        cachedSelectModeTextRef.current = text;
+        setSelectModeHasSelection(text.length > 0);
+      }
+    };
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => document.removeEventListener('selectionchange', handleSelectionChange);
+  }, [isSelectMode]);
 
   // Options
   const [autoEnter, setAutoEnter] = useState(() => localStorage.getItem('fs_opt_auto_enter') !== 'false');
@@ -365,7 +390,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
     window.addEventListener('resize', handleRefit);
     window.addEventListener('terminal-refit', handleRefit);
 
-    // Auto-scroll terminal when dragging mouse selection outside container/viewport
+    // Auto-scroll terminal when dragging mouse selection outside the xterm screen box
     let isDraggingSelection = false;
     let lastPointerX = 0;
     let lastPointerY = 0;
@@ -388,23 +413,26 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
       if (!autoScrollTimer) {
         autoScrollTimer = setInterval(() => {
           if (!isDraggingSelection || !containerRef.current || !termRef.current) return;
-          const rect = containerRef.current.getBoundingClientRect();
+          const screenEl =
+            (containerRef.current.querySelector('.xterm-screen') as HTMLElement | null) ||
+            containerRef.current;
+          const rect = screenEl.getBoundingClientRect();
           if (rect.width <= 0 || rect.height <= 0) return;
 
           let scrollDelta = 0;
           let targetY = lastPointerY;
           if (lastPointerY < rect.top) {
-            scrollDelta = -Math.min(6, Math.max(1, Math.ceil((rect.top - lastPointerY) / 18)));
-            targetY = rect.top + 2;
+            scrollDelta = -Math.min(6, Math.max(1, Math.ceil((rect.top - lastPointerY) / 16)));
+            targetY = rect.top + 3;
           } else if (lastPointerY > rect.bottom) {
-            scrollDelta = Math.min(6, Math.max(1, Math.ceil((lastPointerY - rect.bottom) / 18)));
-            targetY = rect.bottom - 2;
+            scrollDelta = Math.min(6, Math.max(1, Math.ceil((lastPointerY - rect.bottom) / 16)));
+            targetY = rect.bottom - 3;
           }
 
           if (scrollDelta !== 0) {
             termRef.current.scrollLines(scrollDelta);
             const clampedX = Math.max(rect.left + 2, Math.min(rect.right - 2, lastPointerX));
-            document.dispatchEvent(
+            screenEl.dispatchEvent(
               new MouseEvent('mousemove', {
                 bubbles: true,
                 cancelable: true,
@@ -414,7 +442,7 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
               })
             );
           }
-        }, 50);
+        }, 45);
       }
     };
 
@@ -424,9 +452,9 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
       lastPointerY = e.clientY;
     };
 
-    termEl.addEventListener('mousedown', handleDragMouseDown);
-    window.addEventListener('mousemove', handleDragMouseMove);
-    window.addEventListener('mouseup', stopAutoScroll);
+    termEl.addEventListener('mousedown', handleDragMouseDown, true);
+    window.addEventListener('mousemove', handleDragMouseMove, true);
+    window.addEventListener('mouseup', stopAutoScroll, true);
     window.addEventListener('blur', stopAutoScroll);
 
     // Register incoming PTY callback
@@ -464,9 +492,9 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
     return () => {
       if (copyTimer) clearTimeout(copyTimer);
       stopAutoScroll();
-      termEl.removeEventListener('mousedown', handleDragMouseDown);
-      window.removeEventListener('mousemove', handleDragMouseMove);
-      window.removeEventListener('mouseup', stopAutoScroll);
+      termEl.removeEventListener('mousedown', handleDragMouseDown, true);
+      window.removeEventListener('mousemove', handleDragMouseMove, true);
+      window.removeEventListener('mouseup', stopAutoScroll, true);
       window.removeEventListener('blur', stopAutoScroll);
       window.removeEventListener('resize', handleRefit);
       window.removeEventListener('terminal-refit', handleRefit);
@@ -851,35 +879,40 @@ export const TerminalTab: React.FC<TerminalTabProps> = ({ session, isVisible = t
         {isSelectMode && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-25 flex flex-col bg-fs-bg"
+            className="absolute inset-0 z-30 flex flex-col bg-fs-bg"
             style={{ backgroundColor: getXtermTheme(theme).background }}
           >
             <div className="flex items-center justify-between border-b border-fs-border bg-fs-surface/95 px-3 py-1.5 text-xs shrink-0">
               <span className="text-fs-textMuted text-[11px] truncate mr-2">
-                长按或拖动可自由选择文本
+                {selectModeHasSelection ? '已选中部分文本，点击右侧复制' : '长按或拖动可自由选择文本'}
               </span>
               <div className="flex items-center space-x-1.5 shrink-0">
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
-                    const winSel = window.getSelection()?.toString();
-                    const targetText = winSel && winSel.length > 0 ? winSel : selectBufferText;
+                    const winSel = window.getSelection()?.toString() || '';
+                    const selected = winSel.length > 0 ? winSel : cachedSelectModeTextRef.current;
+                    const isPartial = selected.length > 0;
+                    const targetText = isPartial ? selected : selectBufferText;
                     copyTextToClipboard(targetText).then((ok) => {
                       if (ok) {
-                        setCopiedTip(true);
-                        setTimeout(() => setCopiedTip(false), 1500);
+                        setCopiedModeLabel(isPartial ? '已复制选中' : '已复制全部');
+                        setTimeout(() => setCopiedModeLabel(null), 1500);
                       }
                     });
                   }}
-                  className="flex items-center space-x-1 rounded-md bg-fs-primary hover:bg-fs-primaryHover px-2.5 py-1 text-[11px] font-medium text-white transition-colors"
+                  className="flex items-center space-x-1 rounded-md bg-fs-primary hover:bg-fs-primaryHover px-2.5 py-1 text-[11px] font-medium text-white transition-colors whitespace-nowrap"
                 >
-                  {copiedTip ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedTip ? '已复制' : '复制选中/全部'}</span>
+                  {copiedModeLabel ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  <span>
+                    {copiedModeLabel || (selectModeHasSelection ? '复制选中' : '复制全部')}
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsSelectMode(false)}
-                  className="flex items-center space-x-1 rounded-md bg-fs-hover hover:bg-fs-active px-2 py-1 text-[11px] text-fs-text transition-colors"
+                  className="flex items-center space-x-1 rounded-md bg-fs-hover hover:bg-fs-active px-2 py-1 text-[11px] text-fs-text transition-colors whitespace-nowrap"
                 >
                   <X className="w-3 h-3" />
                   <span>退出</span>
