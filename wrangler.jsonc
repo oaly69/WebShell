@@ -17,11 +17,18 @@
       "migrations_dir": "drizzle"
     }
   ],
+  "triggers": {
+    "crons": ["*/1 * * * *", "0 * * * *"]
+  },
   "durable_objects": {
     "bindings": [
       {
         "name": "SSH_SESSION",
         "class_name": "SshSessionDO"
+      },
+      {
+        "name": "METRICS_BROADCASTER",
+        "class_name": "MetricsBroadcasterDO"
       }
     ]
   },
@@ -29,6 +36,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["SshSessionDO"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["MetricsBroadcasterDO"]
     }
   ]
 }

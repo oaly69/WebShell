@@ -26,6 +26,8 @@ interface NavbarProps {
   onToggleSnippets: () => void;
   onOpenOverview: () => void;
   isOverviewActive: boolean;
+  onOpenMonitor: () => void;
+  isMonitorActive: boolean;
   onInstallPwa?: () => void;
   canInstallPwa?: boolean;
 }
@@ -36,6 +38,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleSnippets,
   onOpenOverview,
   isOverviewActive,
+  onOpenMonitor,
+  isMonitorActive,
   onInstallPwa,
   canInstallPwa,
 }) => {
@@ -81,6 +85,19 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span>概览</span>
         </button>
 
+        {/* 1.5 Permanent Server Monitor (Probe) Tab */}
+        <button
+          onClick={onOpenMonitor}
+          className={`flex items-center space-x-1 sm:space-x-1.5 rounded-lg px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium transition-colors shrink-0 whitespace-nowrap ${
+            isMonitorActive
+              ? 'bg-fs-bg text-fs-text font-semibold border-t-2 border-fs-primary shadow-inner'
+              : 'text-fs-textMuted hover:bg-fs-hover hover:text-fs-text'
+          }`}
+        >
+          <Activity className="w-3.5 h-3.5 text-fs-accent shrink-0" />
+          <span>探针</span>
+        </button>
+
         <button
           onClick={onOpenHostManager}
           title="管理主机连接"
@@ -94,7 +111,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Dynamic Terminal Tabs */}
         {sessions.map((session) => {
-          const isActive = !isOverviewActive && session.sessionId === activeSessionId;
+          const isActive = !isOverviewActive && !isMonitorActive && session.sessionId === activeSessionId;
           const isConnected = session.status === 'connected';
 
           return (

@@ -31,6 +31,7 @@ export interface SshConnectOptions {
   onHostKeyProblem?: (err: HostKeyError) => void;
   onShellData: (data: Uint8Array) => void;
   onExecData?: (data: Uint8Array) => void;
+  onExecClose?: () => void;
   onSftpData?: (data: Uint8Array) => void;
   onClose: (reason: string) => void;
 }
@@ -717,6 +718,9 @@ export class SshClient {
           );
           if (this.shellChannel && this.shellChannel.localId === localId) {
             this.close('远程主机已关闭终端会话');
+          } else if (this.execChannel && this.execChannel.localId === localId) {
+            this.execChannel = null;
+            this.options.onExecClose?.();
           }
         }
         break;

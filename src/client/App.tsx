@@ -5,6 +5,7 @@ import { useSessionStore } from './store/useSessionStore';
 import { Navbar } from './components/layout/Navbar';
 import { AuthModal } from './components/auth/AuthModal';
 import { OverviewDashboard } from './components/overview/OverviewDashboard';
+import { MonitorDashboard } from './components/monitor/MonitorDashboard';
 import { HostManagerModal } from './components/hosts/HostManagerModal';
 import { UserManagementModal } from './components/admin/UserManagementModal';
 import { SessionWorkspace } from './components/session/SessionWorkspace';
@@ -99,7 +100,8 @@ export const App: React.FC = () => {
   };
 
   const activeSession = sessions.find((s) => s.sessionId === activeSessionId);
-  const isOverview = activeTab === 'overview' || !activeSession || sessions.length === 0;
+  const isMonitor = activeTab === 'monitor';
+  const isOverview = !isMonitor && (activeTab === 'overview' || !activeSession || sessions.length === 0);
 
   return (
     <div
@@ -123,6 +125,8 @@ export const App: React.FC = () => {
         onToggleSnippets={() => setIsSnippetsOpen(!isSnippetsOpen)}
         onOpenOverview={() => setActiveTab('overview')}
         isOverviewActive={isOverview}
+        onOpenMonitor={() => setActiveTab('monitor')}
+        isMonitorActive={isMonitor}
         onInstallPwa={handleInstallPwa}
         canInstallPwa={canInstallPwa}
       />
@@ -145,9 +149,14 @@ export const App: React.FC = () => {
             />
           </div>
 
+          {/* Server Monitor (Probe) Dashboard */}
+          <div className={`h-full w-full ${isMonitor ? 'flex flex-1' : 'hidden'}`}>
+            <MonitorDashboard isActive={isMonitor} />
+          </div>
+
           {/* Persistent SSH Sessions: All active sessions kept alive in DOM so terminal logs and connections are never cleared */}
           {sessions.map((session) => {
-            const isVisible = !isOverview && session.sessionId === activeSessionId;
+            const isVisible = !isOverview && !isMonitor && session.sessionId === activeSessionId;
             return (
               <div
                 key={session.sessionId}

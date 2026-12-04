@@ -132,3 +132,131 @@ export interface SftpEntry {
   gid: number;
   mtime: number; // Unix timestamp in seconds
 }
+
+export interface MonitorMetricsSnapshot {
+  timestamp: number;
+  cpu: number; // percentage 0-100
+  load_avg: string; // "0.12, 0.15, 0.10"
+  ram_total: number; // bytes
+  ram_used: number; // bytes
+  swap_total: number; // bytes
+  swap_used: number; // bytes
+  disk_total: number; // bytes
+  disk_used: number; // bytes
+  disk_read_bps?: number;
+  disk_write_bps?: number;
+  disk_read_iops?: number;
+  disk_write_iops?: number;
+  disk_await_ms?: number;
+  disk_util?: number;
+  net_in_speed: number; // bytes/sec
+  net_out_speed: number; // bytes/sec
+  net_rx: number; // total rx bytes
+  net_tx: number; // total tx bytes
+  net_rx_monthly: number; // monthly rx bytes
+  net_tx_monthly: number; // monthly tx bytes
+  processes: number;
+  tcp_conn: number;
+  udp_conn: number;
+  ping_ct?: number; // ms
+  ping_cu?: number; // ms
+  ping_cm?: number; // ms
+  ping_bd?: number; // ms
+  loss_ct?: number | null; // %
+  loss_cu?: number | null; // %
+  loss_cm?: number | null; // %
+  loss_bd?: number | null; // %
+  boot_time?: number | string; // unix sec or string
+  uptime_sec?: number;
+  agent_version?: string;
+}
+
+export type MonitorNodeStatus = 'online' | 'offline' | 'pending';
+export type MonitorCollectMode = 'agent' | 'ssh';
+
+export interface MonitorNode {
+  id: string;
+  user_id: string;
+  host_id: string | null;
+  name: string;
+  group_name: string;
+  region: string;
+  ip_v4: string;
+  ip_v6: string;
+  os: string;
+  arch: string;
+  kernel_version: string;
+  cpu_info: string;
+  cpu_cores: number;
+  ram_total: number;
+  swap_total: number;
+  disk_total: number;
+  agent_version: string;
+  collect_mode: MonitorCollectMode;
+  status: MonitorNodeStatus;
+  last_seen_at: number;
+  expire_at: number | null;
+  traffic_limit: number; // bytes, 0 = unlimited
+  traffic_reset_day: number; // 1-31, 0 = disabled
+  rx_offset: number;
+  tx_offset: number;
+  sort_order: number;
+  is_hidden: number;
+  metrics: MonitorMetricsSnapshot | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface MonitorHistoryPoint {
+  ts: number; // unix ms
+  cpu: number;
+  ram_used: number;
+  ram_total: number;
+  swap_used: number;
+  net_in_speed: number;
+  net_out_speed: number;
+  disk_read_bps: number;
+  disk_write_bps: number;
+  ping_ct: number;
+  ping_cu: number;
+  ping_cm: number;
+  ping_bd: number;
+  loss_ct: number | null;
+  loss_cu: number | null;
+  loss_cm: number | null;
+  loss_bd: number | null;
+  tcp_conn: number;
+  udp_conn: number;
+}
+
+export interface MonitorSettingsRecord {
+  user_id: string;
+  report_interval: number;
+  ping_ct: string;
+  ping_cu: string;
+  ping_cm: string;
+  ping_bd: string;
+  ping_mode: 'tcp' | 'icmp';
+  offline_alert_enabled: number;
+  cpu_alert_threshold: number;
+  mem_alert_threshold: number;
+  disk_alert_threshold: number;
+  webhook_url: string;
+  tg_bot_token: string;
+  tg_chat_id: string;
+  updated_at: number;
+}
+
+export interface MonitorAlertRecord {
+  id: string;
+  user_id: string;
+  node_id: string;
+  node_name: string;
+  alert_type: 'offline' | 'recovery' | 'cpu' | 'mem' | 'disk' | 'traffic' | 'expire';
+  severity: 'info' | 'warning' | 'critical';
+  message: string;
+  resolved: number;
+  created_at: number;
+  resolved_at: number | null;
+}
+
